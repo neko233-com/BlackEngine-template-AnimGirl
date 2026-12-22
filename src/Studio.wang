@@ -1,0 +1,482 @@
+// The host owns one current desktop compatibility context, mesh scope and
+// output viewport. Only the scene target uses depth. Wave uploads are
+// restricted to dirty rectangles. The sky stays entirely on the GPU.
+import gui;
+import "Camera.wang" as camera;
+import "StudioShader.wang" as set;
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+import "../../BlackEngine/packages/BlackEngine-RenderGraph/src/BackBufferGL.wang" as graph;
+import "../../BlackEngine/src/graphics/DesktopGL.wang" as desktop;
+import "../../BlackEngine/src/graphics/SkyboxGL.wang" as sky;
+import "../../BlackEngine/src/physics/Water.wang" as water;
+import "../../BlackEngine/src/render/RenderDensity.wang" as density;
+@Version("1")
+
+let FaceSize:int32=1024;
+let FieldSize:int32=96;
+
+pub fn DefaultDensity()->int32{return density.DefaultDensity();}
+pub fn ValidDensity(w:int64,h:int64,quality:int32)->bool{
+    return density.ValidDensity(w,h,quality);
+}
+pub fn ScaleRatio(points:int64,pixels:int64,quality:int32)->float64{
+    return density.ScaleRatio(points,pixels,quality);
+}
+
+pub class Targets {
+    valid:bool; width:int32; height:int32;
+    glowWidth:int32; glowHeight:int32; colorBytes:int64;
+}
+
+pub fn Plan(width:int32,height:int32)->Targets {
+    let t=new Targets{valid:graph.Supported("rgba16f",width,height),width:width,height:height,
+        glowWidth:0,glowHeight:0,colorBytes:0};
+    if(t.valid){
+        t.glowWidth=(width+3)/4;
+        t.glowHeight=(height+3)/4;
+        t.colorBytes=8*(width as int64)*(height as int64)+16*(t.glowWidth as int64)*(t.glowHeight as int64)
+            +sky.BytesFor(FaceSize)+4*FieldSize*FieldSize;
+    }
+    return t;
+}
+
+class Driver implements graph.Loader {
+    fn Proc(name:string)->ptr { return desktop.Proc(name); }
+}
+
+fn Gl(name:string)->ptr {
+    let p=desktop.Proc(name);
+    if(Ptr.IsNull(p)){Panic("Studio requires desktop GL "+name);}
+    return p;
+}
+
+fn Program(source:string)->gui.MeshShader {
+    let pre="#version 120\nvarying vec2 uv;\n";
+    let shader=gui.mesh_shader(pre+r#"void main(){uv=.5*gl_Vertex.xy+.5;gl_Position=gl_Vertex;}"#,pre+source);
+    if(shader.error!=""){Panic("Studio shader "+shader.error);}
+    return shader;
+}
+
+fn Sampler(shader:gui.MeshShader,name:string)->int64 {
+    let text=Ptr.ToCstr(name);
+    let loc=Ptr.CallI32(Gl("glGetUniformLocation"),shader.program.id,text);
+    Ptr.Free(text);
+    if(loc<0){Panic("Missing studio sampler "+name);}
+    return loc;
+}
+
+// The pinhole basis tracks camera changes independently from sky radiance.
+pub class Lens {
+    origin:bm.Vec3; forward:bm.Vec3; right:bm.Vec3; up:bm.Vec3;
+    yaw:float64; pitch:float64; radius:float64; focus:float64; light:int32;
+    followX:float64; followZ:float64;
+
+    pub fn SameSky(c:camera.Camera)->bool { return self.light==c.light; }
+
+    pub fn Matches(c:camera.Camera)->bool {
+        return self.yaw==c.yaw && self.pitch==c.pitch && self.radius==c.radius &&
+            self.focus==c.focus && self.light==c.light &&
+            self.followX==c.followX && self.followZ==c.followZ;
+    }
+}
+
+pub fn LensFor(c:camera.Camera,width:int32,height:int32)->Lens {
+    Assert(width>0 && height>0);
+    let origin=c.Eye();
+    let forward=bm.V3Norm(bm.V3Sub(bm.V3(c.followX,c.focus,c.followZ),origin));
+    let right=bm.V3Norm(bm.V3Cross(forward,bm.V3(0.0,1.0,0.0)));
+    let up=bm.V3Cross(right,forward);
+    let span=Math.Tan(0.51/2.0);
+    let aspect=(width as float64)/(height as float64);
+    return new Lens{origin:origin,forward:forward,right:bm.V3Scale(right,span*aspect),up:bm.V3Scale(up,span),
+        followX:c.followX,followZ:c.followZ,
+        yaw:c.yaw,pitch:c.pitch,radius:c.radius,focus:c.focus,light:c.light};
+}
+
+// The three desktop hosts are little endian. B and A are fixed at 0 and
+// 255 by Water.Pack. Preserve both signed-height samples exactly.
+pub fn WavePixel(data:bytes,offset:int32)->int64 {
+    return 4278190080+(data[offset] as int64)+256*(data[offset+1] as int64);
+}
+
+// Four bilinear reads cover a 4x4 source footprint at exact quarter scale.
+// Threshold before averaging so small bright reflections still bloom.
+fn Bright()->string {
+    return r#"
+uniform sampler2D scene;
+uniform vec4 stepSize;
+vec3 peak(vec2 p){
+    vec3 c=max(texture2D(scene,p).rgb,vec3(0.));
+    float y=dot(c,vec3(.213,.715,.072));
+    float bright=max(y,.78*max(c.r,max(c.g,c.b)));
+    return c*max(0.,bright-.695)/max(.001,bright);
+}
+void main(){
+    vec2 d=stepSize.xy;
+    vec2 e=vec2(d.x,-d.y);
+    gl_FragColor=vec4(.25*(peak(uv+d)+peak(uv-d)+peak(uv+e)+peak(uv-e)),1.);
+}
+"#;
+}
+
+fn Blur()->string {
+    return r#"
+uniform sampler2D scene;
+uniform vec4 stepSize;
+void main(){
+    vec2 a=stepSize.xy*1.384615;
+    vec2 b=stepSize.xy*3.230769;
+    vec3 c=texture2D(scene,uv).rgb*.227027;
+    c+=(texture2D(scene,uv+a).rgb+texture2D(scene,uv-a).rgb)*.316216;
+    c+=(texture2D(scene,uv+b).rgb+texture2D(scene,uv-b).rgb)*.070270;
+    gl_FragColor=vec4(c,1.);
+}
+"#;
+}
+
+fn Composite()->string {
+    return r#"
+uniform sampler2D scene, glow;
+uniform vec4 frame;
+float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+vec3 filterEdge(vec3 base){
+    vec2 d=frame.xy;
+    vec2 e=vec2(d.x,-d.y);
+    float sw=luma(texture2D(scene,uv-d).rgb);
+    float ne=luma(texture2D(scene,uv+d).rgb);
+    float se=luma(texture2D(scene,uv+e).rgb);
+    float nw=luma(texture2D(scene,uv-e).rgb);
+    float mid=luma(base);
+    float low=min(mid,min(min(nw,ne),min(sw,se)));
+    float high=max(mid,max(max(nw,ne),max(sw,se)));
+    float contrast=high-low;
+    if(contrast<max(.048,high*.125)) return base;
+    vec2 dir=vec2((sw+se)-(nw+ne),(nw+sw)-(ne+se));
+    float bias=max(.0078,.03125*(sw+se+nw+ne));
+    dir=d*clamp(dir/(min(abs(dir.x),abs(dir.y))+bias),vec2(-2.5),vec2(2.5));
+    vec3 core=.5*(texture2D(scene,uv-dir/6.).rgb+texture2D(scene,uv+dir/6.).rgb);
+    vec3 wide=.5*core+.25*(texture2D(scene,uv-dir*.5).rgb+texture2D(scene,uv+dir*.5).rgb);
+    float y=luma(wide);
+    // Preserve ink and iris details. Only blend along the local edge.
+    float weight=mix(.52,.33,smoothstep(.22,.65,contrast));
+    return mix(base,(y<low||y>high)?core:wide,weight);
+}
+void main(){
+    vec3 c=texture2D(scene,uv).rgb;
+    // Resolve supersampled geometry into one native display pixel. At
+    // matching density the centre lookup is an exact one-to-one sample.
+    if(frame.w>1.001){
+        vec2 a=frame.xy*frame.w*.25;
+        vec2 b=vec2(a.x,-a.y);
+        c=.25*(texture2D(scene,uv+a).rgb+texture2D(scene,uv-a).rgb+
+               texture2D(scene,uv+b).rgb+texture2D(scene,uv-b).rgb);
+    }
+    if(frame.z>.5){
+        if(frame.w<=1.001)c=filterEdge(c);
+        vec2 d=frame.xy*vec2(8.,3.);
+        vec3 aura=texture2D(glow,uv).rgb;
+        vec3 broad=texture2D(glow,uv+d).rgb+texture2D(glow,uv-d).rgb;
+        d.y=-d.y;
+        broad+=texture2D(glow,uv+d).rgb+texture2D(glow,uv-d).rgb;
+        c+=aura*.19+broad*.031;
+        // Keep painted skin tones neutral. Compress only the shoulder.
+        c=mix(vec3(luma(c)),c,1.045);
+        c=(c-.36)*1.048+.36;
+        c+=vec3(.011,.018,.030)*(1.-smoothstep(.04,.63,luma(c)));
+        vec3 over=max(c-.86,vec3(0.));
+        c=min(c,vec3(.86))+.14*over/(over+.14);
+        vec2 p=uv-.5;
+        c*=1.-.235*smoothstep(.055,.49,dot(p,p));
+        float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+        c+=(noise-.5)*.003;
+    }
+    gl_FragColor=vec4(c,1.);
+}
+"#;
+}
+
+pub class Pass {
+    ratio:float64;
+    targets:Targets; pool:graph.Pool; blank:gui.Texture;
+    backdrop:gui.MeshShader; bright:gui.MeshShader; blur:gui.MeshShader; composite:gui.MeshShader;
+    brightSource:int64; blurSource:int64; baseSource:int64; glowSource:int64;
+    floorX:float64; floorY:float64; floorScale:float64;
+    lens:Lens; cube:sky.Cube; bakedLight:int32; environmentBuilds:int64;
+    ocean:gui.MeshShader; skySource:int64; wakeLoc:int64; upload:ptr;
+    fieldSource:int64; fieldBuffer:ptr; fieldReady:bool; fieldAlpha:float64; fieldBytes:int64;
+    subImage:ptr; pixelStore:ptr; bindBuffer:ptr;
+    seconds:float64; events:ptr;
+    leftX:float64;leftZ:float64;rightX:float64;rightZ:float64;leftTouch:float64;rightTouch:float64;
+    push:ptr; pop:ptr; pushClient:ptr; popClient:ptr; viewport:ptr;
+    enable:ptr; disable:ptr; depthMask:ptr; depthFunc:ptr; colorMask:ptr; clear:ptr;
+    start:ptr; vertex:ptr; finish:ptr;
+
+    // The actor pass can hide its floor reflection in close-ups. The sea
+    // remains at y=0 for every camera, including portrait compositions.
+    pub fn Floor(x:float64,y:float64,scale:float64){
+        self.floorX=x; self.floorY=y; self.floorScale=scale;
+    }
+
+    pub fn Camera(c:camera.Camera){
+        if(!self.lens.Matches(c)){
+            self.lens=LensFor(c,self.targets.width,self.targets.height);
+        }
+    }
+
+    // Quality is pixels per logical point, independent of monitor scale.
+    // Scene attachments may supersample. The display and UI never resize.
+    pub fn Density(logicalW:int64,logicalH:int64,pixelW:int64,pixelH:int64,quality:int32,c:camera.Camera){
+        if(!ValidDensity(logicalW,logicalH,quality)){Panic("Unsupported scene pixel density");}
+        let w=logicalW*quality;let h=logicalH*quality;
+        if(w>self.pool.limit || h>self.pool.limit){Panic("Scene exceeds the device texture size");}
+        self.Resize(w as int32,h as int32,c);
+        self.ratio=Math.Max(ScaleRatio(logicalW,pixelW,quality),ScaleRatio(logicalH,pixelH,quality));
+    }
+
+    // Only the screen-sized leases depend on the backing size. Preserve
+    // the wave texture, camera-independent cube, shaders and animation.
+    pub fn Resize(width:int32,height:int32,c:camera.Camera){
+        if(width==self.targets.width && height==self.targets.height){return;}
+        let t=Plan(width,height);
+        if(!t.valid){Panic("Unsupported drawable size");}
+        let pool=self.pool;
+        Assert(!pool.TargetActive());
+        Ptr.CallVoid(pool.read,0x8069,pool.scratch);
+        let previous=Ptr.LoadI32(pool.scratch);
+        for i in 0..3{
+            var x=t.glowWidth;var y=t.glowHeight;
+            if(i==0){x=width;y=height;}
+            Assert(pool.Release(i));
+            self.Check(pool.Acquire(i,"rgba16f",x,y));
+            Ptr.CallVoid(pool.bind,3553,pool.Name(i));
+            Ptr.CallVoid(pool.parameter,3553,10241,9729);
+            Ptr.CallVoid(pool.parameter,3553,10240,9729);
+        }
+        Ptr.CallVoid(pool.bind,3553,previous);
+        self.targets=t;
+        self.lens=LensFor(c,width,height);
+        Assert(pool.targetBytes+sky.BytesFor(FaceSize)==self.targets.colorBytes);
+    }
+
+    // Borrow eight packed float32 (x,z,age,amplitude) rows until Begin.
+    // Never retain caller memory after the uniform upload.
+    pub fn Water(t:float64,events:ptr){
+        self.seconds=t;
+        self.events=events;
+    }
+
+    pub fn Field(field:water.Field,alpha:float64){
+        Assert(field.size==FieldSize && field.cell==40000 && alpha>=0.0 && alpha<=1.0);
+        self.fieldAlpha=alpha;
+        if(!self.fieldReady){ field.Invalidate(); }
+        if(!field.Pack()){return;}
+        let bytes=field.width*field.height*4;
+        var k:int32=0;
+        while(k<bytes){
+            Ptr.StoreI32(Ptr.Add(self.fieldBuffer,k as int64),WavePixel(field.pixels,k));
+            k+=4;
+        }
+        let pool=self.pool;
+        Ptr.CallVoid(pool.read,0x8069,pool.scratch);
+        let previous=Ptr.LoadI32(pool.scratch);
+        Ptr.CallVoid(self.pushClient,1);
+        Ptr.CallVoid(self.bindBuffer,0x88ec,0);
+        Ptr.CallVoid(self.pixelStore,0x0cf5,4);
+        Ptr.CallVoid(self.pixelStore,0x0cf2,0);
+        Ptr.CallVoid(self.pixelStore,0x0cf3,0);
+        Ptr.CallVoid(self.pixelStore,0x0cf4,0);
+        Ptr.CallVoid(pool.bind,3553,pool.Name(3));
+        Ptr.CallVoid(self.subImage,3553,0,field.left,field.top,field.width,field.height,6408,5121,self.fieldBuffer);
+        Ptr.CallVoid(pool.bind,3553,previous);
+        Ptr.CallVoid(self.popClient);
+        let error=Ptr.CallI32(pool.fault);
+        if(error!=0){field.Invalidate();Panic("Water field upload failed "+ToString(error));}
+        self.fieldReady=true;
+        self.fieldBytes+=bytes as int64;
+    }
+
+    pub fn Contacts(lx:float64,lz:float64,rx:float64,rz:float64,ly:float64,ry:float64){
+        self.leftX=lx;self.leftZ=lz;self.rightX=rx;self.rightZ=rz;
+        self.leftTouch=Math.Max(0.0,1.0-ly*55.0);
+        self.rightTouch=Math.Max(0.0,1.0-ry*55.0);
+    }
+
+    fn BindView(s:gui.MeshShader){
+        let l=self.lens;
+        gui.mesh_uniform(s,"eye",l.origin.x,l.origin.y,l.origin.z,l.radius);
+        gui.mesh_uniform(s,"aim",l.forward.x,l.forward.y,l.forward.z,l.light as float64);
+        gui.mesh_uniform(s,"side",l.right.x,l.right.y,l.right.z,0.0);
+        gui.mesh_uniform(s,"lift",l.up.x,l.up.y,l.up.z,0.0);
+    }
+
+    fn Quad(){
+        Ptr.CallVoid(self.start,5);
+        Ptr.CallVoid(self.vertex,-1,-1); Ptr.CallVoid(self.vertex,1,-1);
+        Ptr.CallVoid(self.vertex,-1,1); Ptr.CallVoid(self.vertex,1,1);
+        Ptr.CallVoid(self.finish);
+    }
+
+    fn Flat(){
+        Ptr.CallVoid(self.disable,2929); Ptr.CallVoid(self.disable,3042);
+        Ptr.CallVoid(self.disable,2884); Ptr.CallVoid(self.disable,2960);
+        Ptr.CallVoid(self.disable,3089); Ptr.CallVoid(self.disable,3008);
+        Ptr.CallVoid(self.disable,3058);
+        Ptr.CallVoid(self.colorMask,1,1,1,1);
+        Ptr.CallVoid(self.pool.selectUnit,0x84c0);
+    }
+
+    fn Check(ok:bool){
+        if(!ok){Panic("Studio render target failure "+self.pool.error);}
+    }
+
+    pub fn Begin(){
+        Assert(self.pool.ready && !self.pool.TargetActive());
+        Ptr.CallVoid(self.push,0x000fffff);
+        Ptr.CallVoid(self.pushClient,2);
+        // Separate viewport scope so the composite returns to the host viewport.
+        Ptr.CallVoid(self.push,0x0800);
+        let t=self.targets;
+        Ptr.CallVoid(self.viewport,0,0,t.width,t.height);
+        self.Flat();
+        if(self.bakedLight!=self.lens.light){
+            let s=self.backdrop;
+            gui.begin_shader(s,self.blank);
+            var face:int32=0;
+            while(face<6){
+                self.cube.Begin(face);
+                gui.mesh_uniform(s,"cubeFace",face as float64,0.0,0.0,self.lens.light as float64);
+                self.Quad();
+                self.cube.End();
+                face+=1;
+            }
+            gui.end_shader(s);
+            self.bakedLight=self.lens.light;
+            self.environmentBuilds+=1;
+        }
+        self.Check(self.pool.BeginTarget(0,true));
+        Ptr.CallVoid(self.depthMask,1);
+        Ptr.CallVoid(self.clear,0x0100);
+        gui.begin_shader(self.ocean,self.blank);
+        self.BindView(self.ocean);
+        var live=0.0;
+        if(!Ptr.IsNull(self.events)){
+            Ptr.CallVoid(self.upload,self.wakeLoc,8,self.events);
+            self.events=Ptr.Null();
+            live=1.0;
+        }
+        gui.mesh_uniform(self.ocean,"tide",self.seconds,live,self.leftTouch,self.rightTouch);
+        gui.mesh_uniform(self.ocean,"feet",self.leftX,self.leftZ,self.rightX,self.rightZ);
+        var ready=0.0;
+        if(self.fieldReady){ready=1.0;}
+        gui.mesh_uniform(self.ocean,"grid",self.fieldAlpha,ready,1.0/(FieldSize as float64),1.0/3.84);
+        // Slot 3 is uploaded directly, not rendered into via the FBO.
+        Ptr.CallVoid(self.pool.read,0x8069,self.pool.scratch);
+        let old=Ptr.LoadI32(self.pool.scratch);
+        Ptr.CallVoid(self.pool.bind,3553,self.pool.Name(3));
+        Ptr.CallVoid(self.pool.sampler,self.fieldSource,0);
+        self.cube.Bind(1,self.skySource);
+        self.Quad();
+        self.cube.Unbind();
+        Ptr.CallVoid(self.pool.bind,3553,old);
+        gui.end_shader(self.ocean);
+        Ptr.CallVoid(self.enable,2929);
+        Ptr.CallVoid(self.depthFunc,515);
+    }
+
+    fn Filter(shader:gui.MeshShader,loc:int64,src:int32,dest:int32,x:float64,y:float64){
+        self.Check(self.pool.BeginTarget(dest,false));
+        gui.begin_shader(shader,self.blank);
+        gui.mesh_uniform(shader,"stepSize",x,y,0.0,0.0);
+        self.Check(self.pool.Sample(src,0,loc));
+        self.Quad();
+        self.Check(self.pool.Restore());
+        gui.end_shader(shader);
+        self.Check(self.pool.EndTarget());
+    }
+
+    pub fn Resolve(enabled:bool){
+        self.Check(self.pool.EndTarget());
+        self.Flat();
+        let t=self.targets;
+        let dx=1.0/(t.width as float64);
+        let dy=1.0/(t.height as float64);
+        var amount=0.0;
+        var glow:int32=0;
+        if(enabled){
+            Ptr.CallVoid(self.viewport,0,0,t.glowWidth,t.glowHeight);
+            self.Filter(self.bright,self.brightSource,0,1,dx,dy);
+            self.Filter(self.blur,self.blurSource,1,2,1.0/(t.glowWidth as float64),0.0);
+            self.Filter(self.blur,self.blurSource,2,1,0.0,1.0/(t.glowHeight as float64));
+            amount=1.0; glow=1;
+        }
+        Ptr.CallVoid(self.pop);
+        gui.begin_shader(self.composite,self.blank);
+        gui.mesh_uniform(self.composite,"frame",dx,dy,amount,self.ratio);
+        self.Check(self.pool.Sample(0,0,self.baseSource));
+        // Both units require complete textures, even when post is disabled.
+        self.Check(self.pool.Sample(glow,1,self.glowSource));
+        self.Quad();
+        self.Check(self.pool.Restore());
+        gui.end_shader(self.composite);
+        Ptr.CallVoid(self.popClient);
+        Ptr.CallVoid(self.pop);
+    }
+
+    pub fn Dispose(){
+        if(!self.pool.ready){return;}
+        Assert(!self.pool.TargetActive());
+        gui.release_shader(self.backdrop); gui.release_shader(self.bright);
+        gui.release_shader(self.blur); gui.release_shader(self.composite);
+        gui.release_shader(self.ocean);
+        self.cube.Dispose();
+        Ptr.Free(self.fieldBuffer);
+        for i in 0..4{Assert(self.pool.Release(i));}
+        self.pool.Dispose();
+    }
+}
+
+pub fn New(width:int32,height:int32)->Pass{
+    let t=Plan(width,height);
+    if(!t.valid){Panic("Invalid studio size");}
+    let loader=new Driver{};
+    let pool=graph.Open(loader,4);
+    if(!pool.ready || !pool.PrepareTargets(loader) ||
+       !pool.Acquire(0,"rgba16f",width,height) ||
+       !pool.Acquire(1,"rgba16f",t.glowWidth,t.glowHeight) ||
+       !pool.Acquire(2,"rgba16f",t.glowWidth,t.glowHeight) ||
+       !pool.Acquire(3,"rgba8",FieldSize,FieldSize)){
+        pool.Dispose();
+        Panic("Studio requires RGBA16F framebuffer targets "+pool.error);
+    }
+    Assert(pool.targetBytes+sky.BytesFor(FaceSize)==t.colorBytes);
+    // The graph's default sampling is nearest. Use linear filtering on these
+    // privately leased targets for fractional FXAA and Gaussian offsets.
+    Ptr.CallVoid(pool.read,0x8069,pool.scratch);
+    let previous=Ptr.LoadI32(pool.scratch);
+    for i in 0..4{
+        Ptr.CallVoid(pool.bind,3553,pool.Name(i));
+        Ptr.CallVoid(pool.parameter,3553,10241,9729);
+        Ptr.CallVoid(pool.parameter,3553,10240,9729);
+    }
+    Ptr.CallVoid(pool.bind,3553,previous);
+    let bright=Program(Bright());
+    let blur=Program(Blur());
+    let composite=Program(Composite());
+    let ocean=Program(set.Ocean());
+    let fieldBuffer=Ptr.Alloc(4*FieldSize*FieldSize);
+    if(Ptr.IsNull(fieldBuffer)){Panic("Water upload allocation failed");}
+    return new Pass{ratio:1.0,targets:t,pool:pool,blank:gui.blank(),backdrop:Program(set.Backdrop()),
+        lens:LensFor(camera.New(),width,height),cube:sky.New(FaceSize),bakedLight:-1,environmentBuilds:0,
+        ocean:ocean,skySource:Sampler(ocean,"skyMap"),wakeLoc:Sampler(ocean,"wakes[0]"),
+        fieldSource:Sampler(ocean,"waveField"),fieldBuffer:fieldBuffer,fieldReady:false,fieldAlpha:0.0,fieldBytes:0,
+        subImage:Gl("glTexSubImage2D"),pixelStore:Gl("glPixelStorei"),bindBuffer:Gl("glBindBuffer"),
+        upload:Gl("glUniform4fv"),seconds:0.0,events:Ptr.Null(),
+        leftX:0.0,leftZ:0.0,rightX:0.0,rightZ:0.0,leftTouch:0.0,rightTouch:0.0,
+        bright:bright,blur:blur,composite:composite,brightSource:Sampler(bright,"scene"),
+        blurSource:Sampler(blur,"scene"),baseSource:Sampler(composite,"scene"),glowSource:Sampler(composite,"glow"),
+        floorX:0.5,floorY:0.062,floorScale:1.0,
+        push:Gl("glPushAttrib"),pop:Gl("glPopAttrib"),pushClient:Gl("glPushClientAttrib"),
+        popClient:Gl("glPopClientAttrib"),viewport:Gl("glViewport"),enable:Gl("glEnable"),disable:Gl("glDisable"),
+        depthMask:Gl("glDepthMask"),depthFunc:Gl("glDepthFunc"),colorMask:Gl("glColorMask"),clear:Gl("glClear"),
+        start:Gl("glBegin"),vertex:Gl("glVertex2i"),finish:Gl("glEnd")};
+}

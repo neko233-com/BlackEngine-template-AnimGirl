@@ -1,0 +1,81 @@
+import gui;
+import "../src/Model.wang" as model;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+@Version("1")
+
+let Root:string="build/art";
+let Slot:string="build/anim-girl-probe.fbxcache";
+
+fn SameFloat(a:List<float64>,b:List<float64>) {
+    AssertEq(a.Len(),b.Len());
+    var i:int32=0;
+    while(i<a.Len()) {
+        Assert(Math.Float64ToBits(a.Get(i))==Math.Float64ToBits(b.Get(i)));
+        i+=1;
+    }
+}
+
+fn SameInt(a:List<int32>,b:List<int32>) {
+    AssertEq(a.Len(),b.Len());
+    var i:int32=0;
+    while(i<a.Len()) {
+        AssertEq(a.Get(i),b.Get(i));
+        i+=1;
+    }
+}
+
+fn Check(a:model.Scene,b:model.Scene) {
+    Assert(a.triangles==100462 && a.triangles==b.triangles);
+    Assert(a.parts.Len()==30 && a.parts.Len()==b.parts.Len());
+    var i:int32=0;
+    while(i<a.parts.Len()) {
+        let p=a.parts.Get(i); let q=b.parts.Get(i);
+        Assert(p.geometry==q.geometry && p.texture==q.texture && p.material==q.material);
+        SameInt(p.points,q.points);
+        SameFloat(p.positions,q.positions);
+        SameFloat(p.normals,q.normals);
+        SameFloat(p.uv,q.uv);
+        i+=1;
+    }
+    let x=a.pose; let y=b.pose;
+    Assert(x.duration==y.duration && x.start==y.start && x.duration==2.0);
+    AssertEq(x.meshes.Len(),y.meshes.Len());
+    i=0;
+    while(i<x.meshes.Len()) {
+        let u=x.meshes.Get(i); let v=y.meshes.Get(i);
+        AssertEq(u.geometry,v.geometry);
+        SameInt(u.joints,v.joints);
+        SameFloat(u.weights,v.weights);
+        i+=1;
+    }
+    rig.Bind(x); rig.Bind(y);
+    SameFloat(x.matrices,y.matrices);
+    i=0;
+    while(i<=120) {
+        let seconds=(i as float64)/60.0;
+        rig.Sample(x,seconds); rig.Sample(y,seconds);
+        SameFloat(x.matrices,y.matrices);
+        i+=1;
+    }
+}
+
+fn Measure(label:string,hit:int32)->model.Scene {
+    let start=gui.micros();
+    let out=model.Assemble(Root,Slot,hit);
+    let complete=gui.micros();
+    Io.Println(label+" load_us="+ToString(complete-start));
+    return out;
+}
+
+fn main() {
+    let start=gui.micros();
+    let original=model.Assemble(Root,"",-1);
+    Io.Println("reference load_us="+ToString(gui.micros()-start));
+    // Only invalidate the probe's own slot, never the active player cache.
+    Assert(Json.AsBool(Json.Get(Sys.FsWriteByteBuf(Slot,"truncated".AsBytes()),"ok")));
+    Check(original,Measure("rebuild",0));
+    Check(original,Measure("hit1",1));
+    Check(original,Measure("hit2",1));
+    let meta=Json.Get(Sys.FsStat(Slot,false),"value");
+    Io.Println("cache_bytes="+ToString(Json.AsI64(Json.Get(meta,"size")))+" exact=geometry,materials,skin,bind,121-poses");
+}

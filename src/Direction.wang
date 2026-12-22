@@ -1,0 +1,127 @@
+// Camera motion is presentation time. It never consumes simulation ticks
+// and never owns follow coordinates, player settings or dialogue timing.
+import "Camera.wang" as camera;
+import "Dialogue.wang" as talk;
+@Version("1")
+
+let Idle:int32=0;
+let Preset:int32=1;
+let Story:int32=2;
+let Manual:int32=3;
+
+fn Nearest(from:float64,to:float64)->float64 {
+    let cycle=2.0*Math.Pi();
+    return to+cycle*Math.Floor((from-to)/cycle+0.5);
+}
+
+fn Ease(t:float64)->float64 {
+    return t*t*t*(10.0+t*(6.0*t-15.0));
+}
+
+// Replan a channel from the visible sample. Carry the outgoing derivative
+// for a short, bounded interval so reversing a dolly has no hard stop.
+class Channel {
+    origin:float64; initial:float64; rate:float64;
+
+    fn Hold(value:float64){self.origin=value;self.initial=self.rate;}
+    fn Sample(target:float64,elapsed:int64,span:int64)->float64 {
+        if(elapsed>=span){self.rate=0.0;return target;}
+        let t=elapsed as float64;
+        let duration=span as float64;
+        let u=t/duration;
+        let q=Math.Max(0.0,1.0-t/134.0);
+        let delta=target-self.origin;
+        let speed=30.0*u*u*(1.0-u)*(1.0-u)/duration;
+        self.rate=delta*speed+self.initial*q*q*(4.0*q-3.0);
+        return self.origin+delta*Ease(u)+self.initial*t*q*q*q;
+    }
+}
+fn Axis()->Channel{return new Channel{origin:0.0,initial:0.0,rate:0.0};}
+
+pub class Rig {
+    c:camera.Camera; goal:camera.Camera;
+    yaw:Channel; pitch:Channel; focus:Channel; radius:Channel; lean:Channel;
+    mode:int32; duration:int64; elapsed:int64; turns:float64;
+
+    fn Capture(){
+        self.yaw.Hold(self.c.yaw); self.pitch.Hold(self.c.pitch);
+        self.focus.Hold(self.c.focus); self.radius.Hold(self.c.radius); self.lean.Hold(self.c.lean);
+        self.elapsed=0;
+        let angle=Nearest(self.c.yaw,self.goal.yaw);
+        self.turns=angle-self.goal.yaw;
+        self.goal.yaw=angle;
+        self.duration=770;
+        if(Math.Abs(angle-self.c.yaw)>1.25){self.duration=1140;}
+    }
+
+    pub fn Select(key:string){
+        if(key!="1" && key!="2"){return;}
+        self.mode=Preset;
+        self.goal.WaterView();
+        if(key=="2"){self.goal.Key("2");}
+        self.Capture();
+    }
+
+    // Start after Story.Start. The opening joins its moving track without
+    // restarting, seeking or delaying any timeline events.
+    pub fn Start(){
+        self.mode=Story;
+        self.goal.WaterView();
+        self.Capture();
+    }
+
+    pub fn Orbit(dx:int64,dy:int64,wheel:int64){
+        if(self.mode!=Manual){
+            self.yaw.rate=0.0;self.pitch.rate=0.0;self.radius.rate=0.0;self.focus.rate=0.0;
+            self.lean.Hold(self.c.lean);
+            self.mode=Manual;self.elapsed=0;
+        }
+        self.c.Orbit(dx,dy,wheel);
+    }
+
+    fn Pose(yaw:float64,pitch:float64,focus:float64,radius:float64,lean:float64){
+        let at=self.elapsed;let end=self.duration;
+        self.c.yaw=self.yaw.Sample(yaw,at,end);
+        self.c.pitch=Math.Max(-0.3,Math.Min(0.6,self.pitch.Sample(pitch,at,end)));
+        self.c.radius=Math.Max(0.65,Math.Min(7.0,self.radius.Sample(radius,at,end)));
+        self.c.focus=self.focus.Sample(focus,at,end);
+        self.c.lean=self.lean.Sample(lean,at,end);
+    }
+
+    // Call after Story.Advance(ms), including frames with no active line.
+    pub fn Advance(ms:int64,d:talk.Story){
+        if(ms<0 || self.mode==Idle){return;}
+        if(self.mode==Story){
+            if(d.active || d.state.finished){
+                let at=d.state.time_ms;
+                self.elapsed=at;
+                // Last silent cue hands control back to the water view.
+                let remaining=d.state.duration_ms-at;
+                let a=Ease(Math.Min(1.0,(remaining as float64)/900.0));
+                let b=1.0-a;
+                self.Pose(a*(d.yaw+self.turns)+b*self.goal.yaw,
+                    a*0.055+b*self.goal.pitch,a*d.focus+b*self.goal.focus,
+                    a*d.radius+b*self.goal.radius,a*d.lean);
+                if(d.state.finished){self.mode=Idle;}
+                return;
+            }
+            self.Select("1");
+        }
+        if(ms>self.duration){self.elapsed=self.duration;}
+        else{self.elapsed+=ms;}
+        if(self.mode==Manual){
+            self.c.lean=self.lean.Sample(0.0,self.elapsed,315);
+            if(self.elapsed>=315){self.mode=Idle;}
+            return;
+        }
+        self.Pose(self.goal.yaw,self.goal.pitch,self.goal.focus,self.goal.radius,0.0);
+        if(self.elapsed>=self.duration){self.mode=Idle;}
+    }
+}
+
+pub fn New()->Rig {
+    let c=camera.New();
+    c.WaterView();
+    return new Rig{c:c,goal:camera.New(),yaw:Axis(),pitch:Axis(),focus:Axis(),radius:Axis(),lean:Axis(),
+        mode:Idle,duration:770,elapsed:0,turns:0.0};
+}

@@ -1,0 +1,81 @@
+import png;
+import os;
+import checksum;
+@Version("1")
+
+// The source PNG is the complete framebuffer. Contact prints are strictly
+// for quick comparison. The face detail is a 1:1 read with no resampling.
+fn Save(name:string,data:bytes,w:int32,h:int32) {
+    let encoded=png.encode_rgba8(data,0,w,h,w*4,8388608);
+    Assert(encoded.ok && Json.AsBool(Json.Get(Sys.FsWriteByteBuf("build/"+name+".png",encoded.data),"ok")));
+}
+
+pub fn Check(name:string) {
+    let file=Sys.FsReadByteBuf("build/"+name+".png");
+    let img=png.decode_rgba8(file,0,file.Len(),67108864,33554432);
+    let w=img.width; let h=img.height;
+    Assert(img.ok && w>=320 && h>=180 && w<=3840 && h<=2160 && img.data.Len()==w*h*4);
+    let data=img.data;
+    var dark:int32=0;var light:int32=0;
+    let sw=Math.Imin(640,w) as int32;
+    var sh=h*sw/w;
+    if(sh>540){sh=540;}
+    let out=Bytes.New(sw*sh*4);
+    var y:int32=0;
+    while(y<sh){
+        var x:int32=0;
+        while(x<sw){
+            let lo=x*w/sw;let hi=(x+1)*w/sw;
+            let top=y*h/sh;let end=(y+1)*h/sh;
+            let area=(hi-lo)*(end-top);
+            var ch:int32=0;
+            while(ch<3){
+                var sum:int32=0;
+                var j=top;
+                while(j<end){
+                    var i=lo;
+                    while(i<hi){
+                        sum+=data[(j*w+i)*4+ch];i+=1;
+                    }
+                    j+=1;
+                }
+                out[(y*sw+x)*4+ch]=sum/area;
+                if(ch==0){
+                    if(sum<90*area){dark+=1;}
+                    if(sum>190*area){light+=1;}
+                }
+                ch+=1;
+            }
+            out[(y*sw+x)*4+3]=255;
+            x+=1;
+        }
+        y+=1;
+    }
+    Io.Println(name+" {w}x{h} crc="+ToString(checksum.crc32(data))+" dark={dark} bright={light}");
+    Assert(dark>sw*sh/500 && light>sw*sh/500);
+    Save(name+"-review",out,sw,sh);
+    if((name=="portrait" || name=="rim" || name=="hud") && w>=960 && h>=540){
+        let detail=Bytes.New(480*448*4);
+        var left=w*55/100-240;var top=h*41/100-224;
+        if(name=="hud"){left=0;top=h-448;}
+        if(top<0){top=0;}
+        y=0;
+        while(y<448){
+            var i:int32=0;
+            while(i<480*4){
+                detail[y*480*4+i]=data[((top+y)*w+left)*4+i];i+=1;
+            }
+            y+=1;
+        }
+        Save(name+"-detail",detail,480,448);
+    }
+}
+fn main(){
+    let args=Os.Args();
+    if(args.Len()>0 && args.Get(0)=="display"){
+        Check("full");Check("portrait");Check("rim");Check("encounter");Check("hud");return;
+    }
+    if(args.Len()>0){Check("hud");Check("salute");Check("bow");return;}
+    Check("full");Check("portrait");Check("encounter");Check("splash");Check("walking");Check("water-detail");
+    Check("wave");Check("hud");Check("salute");Check("bow");Check("rim");Check("stride");
+}

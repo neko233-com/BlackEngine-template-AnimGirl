@@ -1,0 +1,74 @@
+// Simulation units: micrometres and 60 Hz ticks. Pointer projection is
+// quantized once on input, all subsequent contacts use integer positions.
+import "Camera.wang" as camera;
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+import "../../BlackEngine/src/physics/Water.wang" as fluid;
+@Version("1")
+
+pub class Point { ok:bool; x:float64; z:float64; }
+pub fn Plane(c:camera.Camera,width:int64,height:int64,mx:int64,my:int64)->Point {
+    let p=new Point{ok:false,x:0.0,z:0.0};
+    if(mx<0 || my<0 || mx>=width || my>=height){return p;}
+    let eye=c.Eye();
+    let m=c.Projection(width,height).m;
+    let u=2.0*((mx as float64)+0.5)/(width as float64)-1.0;
+    let v=1.0-2.0*((my as float64)+0.5)/(height as float64);
+    let a=bm.V3(m.Get(0)-u*m.Get(3),m.Get(4)-u*m.Get(7),m.Get(8)-u*m.Get(11));
+    let b=bm.V3(m.Get(1)-v*m.Get(3),m.Get(5)-v*m.Get(7),m.Get(9)-v*m.Get(11));
+    let ray=bm.V3Norm(bm.V3Cross(b,a));
+    if(ray.y>= -0.00001 || eye.y<=0.0){return p;}
+    let t= -eye.y/ray.y;
+    if(t>24.0){return p;}
+    p.x=eye.x+t*ray.x;p.z=eye.z+t*ray.z;p.ok=true;
+    return p;
+}
+
+// Approximate leg axes from the posed ankle to the upper stocking.
+// The same rest axes are used when preparing the garment coordinates.
+pub fn AxisX(left:bool,y:int64,ankleX:int64,shiftX:int64)->int64{
+    var top= -27000;
+    if(left){top=58000;}
+    return fluid.Axis(y,ankleX,top+shiftX,124000,800000);
+}
+pub fn AxisZ(left:bool,y:int64,ankleZ:int64,shiftZ:int64)->int64{
+    var top= -99000;
+    if(left){top=94000;}
+    return fluid.Axis(y,ankleZ,top+shiftZ,124000,800000);
+}
+
+// Adapter between AK-74M's ankle anchors and generic collision targets.
+pub class Pool {
+    water:fluid.Pool;
+    tick:int64; active:int32; contacts:int64; footfalls:int64;
+
+    pub fn Legs(lx:int64,lz:int64,rx:int64,rz:int64,tx:int64,tz:int64){
+        self.water.targets.Get(0).Move(lx,lz,tx+58000,tz+94000);
+        self.water.targets.Get(1).Move(rx,rz,tx-27000,tz-99000);
+    }
+
+    pub fn Splash(x:int64,z:int64,click:bool){
+        if(click){self.water.Splash(x,z,80,120);}
+        else{self.water.Splash(x,z,32,72);self.footfalls+=1;}
+        self.active=self.water.active;
+    }
+
+    pub fn Tick(){
+        self.water.Tick();
+        self.tick=self.water.tick;
+        self.contacts=self.water.contacts;
+        self.active=self.water.active;
+    }
+
+    pub fn WetCount()->int32{return self.water.WetCount();}
+    pub fn Hash()->int64{return self.water.SprayHash(self.footfalls*19);}
+}
+
+pub fn NewSized(size:int32,cell:int64)->Pool {
+    let p=new Pool{water:fluid.New(size,cell),tick:0,active:0,contacts:0,footfalls:0};
+    p.water.AddTarget(1,124000,800000,415000,803000,45500,405000,19);
+    p.water.AddTarget(2,124000,800000,415000,803000,45500,405000,19);
+    p.Legs(234000,129000,83000,-169000,0,0);
+    return p;
+}
+
+pub fn New()->Pool {return NewSized(96,40000);}

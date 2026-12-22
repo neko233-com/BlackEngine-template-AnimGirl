@@ -1,0 +1,213 @@
+import "../../BlackEngine/packages/asset-library/src/Fbx.wang" as fbx;
+import "../../BlackEngine/packages/asset-library/src/FbxCache.wang" as cache;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+import "../../BlackEngine/packages/asset-library/src/FbxMesh.wang" as mesh;
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+@Version("1")
+
+fn Edges(doc:fbx.Document,edges:List<int32>,layer:int64)->List<int32> {
+    let objects=doc.nodes.Get(fbx.Child(doc,0,"Objects")).children;
+    let nodes:Map<int64,int32> = Map.New();
+    var i:int32=0;
+    while(i<objects.Len()){
+        let n=doc.nodes.Get(objects.Get(i));
+        if(n.name=="AnimationCurveNode" && n.props.Len()>0) { nodes.Set(n.props.Get(0).i,0); }
+        i+=1;
+    }
+    i=0;
+    while(i<edges.Len()){
+        let p=doc.nodes.Get(edges.Get(i)).props;
+        if(p.Len()>=3 && p.Get(0).s=="OO" && p.Get(2).i==layer) { nodes.Set(p.Get(1).i,1); }
+        i+=1;
+    }
+    let keep:List<int32> = List.New();
+    i=0;
+    while(i<edges.Len()){
+        let id=edges.Get(i);
+        let p=doc.nodes.Get(id).props;
+        if(p.Len()<3 || p.Get(0).s!="OP" || !nodes.Has(p.Get(1).i) || nodes.Get(p.Get(1).i)==1) { keep.Push(id); }
+        i+=1;
+    }
+    return keep;
+}
+
+fn Direction(m:List<float64>,column:int32)->bm.Vec3 {
+    let c=Math.Cos(0.45); let s=Math.Sin(0.45);
+    let x=m.Get(column); let y=m.Get(column+1); let z=m.Get(column+2);
+    if (column==12) {
+        let px=x+6.23; let py=y+2.129717755; let pz=z-6.49;
+        return bm.V3(0.0094*(c*px-s*pz),0.0094*py,0.0094*(s*px+c*pz));
+    }
+    return bm.V3Norm(bm.V3(c*x-s*z,y,s*x+c*z));
+}
+
+fn Triple(p:bm.Vec3)->string {
+    let x=p.x*1000.0; let y=p.y*1000.0; let z=p.z*1000.0;
+    return ToString(x as int64)+","+ToString(y as int64)+","+ToString(z as int64);
+}
+
+fn Inspect(pose:rig.Rig) {
+    var i:int32=0;
+    while (i<pose.bones.Len()) {
+        let b=pose.bones.Get(i);
+        if (b.name.Contains("Bip01")) {
+            let m=b.world.m;
+            Io.Println(ToString(i)+" "+b.name+" parent="+ToString(b.parent)+" P="+Triple(Direction(m,12))+
+                " X="+Triple(Direction(m,0))+" Y="+Triple(Direction(m,4))+" Z="+Triple(Direction(m,8)));
+        }
+        i+=1;
+    }
+}
+
+fn Group(pose:rig.Rig,index:int32)->string {
+    var bone=index;
+    while (bone>=0) {
+        let b=pose.bones.Get(bone);
+        let n=b.name;
+        if (n.StartsWith("Bip01 ")) {
+            if (n.Contains("Finger")) { return n.Substr(0,7)+" fingers"; }
+            return n;
+        }
+        bone=b.parent;
+    }
+    return "root";
+}
+
+fn Materials(parts:mesh.Mesh,pose:rig.Rig) {
+    var i:int32=0;
+    while (i<parts.parts.Len()) {
+        let p=parts.parts.Get(i); i+=1;
+        if (p.material.StartsWith("CM3D2_Outline") || p.material.StartsWith("HIDDEN_SLOT")) { continue; }
+        let track=pose.meshes.Get(rig.Geometry(pose,p.geometry));
+        let sums:List<float64> = List.New();
+        var j:int32=0;
+        while (j<pose.slots.Len()) { sums.Push(0.0); j+=1; }
+        j=0;
+        while (j<p.points.Len()) {
+            let base=4*p.points.Get(j);
+            var k=base;
+            while (k<base+4 && track.weights.Get(k)>0.0) {
+                let s=track.joints.Get(k);
+                sums.Set(s,sums.Get(s)+track.weights.Get(k));
+                k+=1;
+            }
+            j+=1;
+        }
+        let groups:List<string> = List.New();
+        let totals:Map<string,float64> = Map.New();
+        j=0;
+        while (j<sums.Len()) {
+            if (sums.Get(j)>0.0) {
+                let name=Group(pose,pose.slots.Get(j).bone);
+                if (!totals.Has(name)) { totals.Set(name,0.0); groups.Push(name); }
+                totals.Set(name,totals.Get(name)+sums.Get(j));
+            }
+            j+=1;
+        }
+        var summary="";
+        j=0;
+        while (j<groups.Len()) {
+            let key=groups.Get(j);
+            let percent=1000.0*totals.Get(key)/(p.points.Len() as float64);
+            summary+=" "+key+"="+ToString(percent as int64);
+            j+=1;
+        }
+        Io.Println("weights "+p.material+summary);
+    }
+}
+
+fn Angle(a:bm.Vec3,b:bm.Vec3)->float64 {
+    return Math.Atan2(bm.V3Len(bm.V3Cross(a,b)),bm.V3Dot(a,b))*180.0/Math.Pi();
+}
+
+fn Audit(pose:rig.Rig) {
+    let start:List<float64> = List.New();
+    rig.Sample(pose,0.0);
+    var i:int32=0;
+    while(i<pose.matrices.Len()) { start.Push(pose.matrices.Get(i)); i+=1; }
+    var seam=0.0;
+    var variation=0.0;
+    var t:int32=1;
+    while (t<=120) {
+        rig.Sample(pose,pose.duration*(t as float64)/120.0);
+        i=0;
+        while (i<start.Len()) {
+            let delta=Math.Abs(start.Get(i)-pose.matrices.Get(i));
+            variation=Math.Max(variation,delta);
+            if (t==120) { seam=Math.Max(seam,delta); }
+            i+=1;
+        }
+        t+=1;
+    }
+    Io.Println("matrix_max loop_seam="+ToString(seam)+" variation="+ToString(variation));
+    rig.Sample(pose,0.0);
+}
+
+fn Compare(a:rig.Rig,b:rig.Rig) {
+    AssertEq(a.bones.Len(),b.bones.Len());
+    var i:int32=0;
+    while (i<a.bones.Len()) {
+        let joint=a.bones.Get(i);
+        let name=joint.name;
+        AssertEq(name,b.bones.Get(i).name);
+        if (name.StartsWith("Bip01 ") && !name.Contains("Finger") && !name.Contains("Nub")) {
+            let x=joint.world.m;
+            let y=b.bones.Get(i).world.m;
+            let p=Direction(x,12);
+            let q=Direction(y,12);
+            let distance=1000.0*bm.V3Len(bm.V3Sub(p,q));
+            let angle=Angle(Direction(x,4),Direction(y,4));
+            Io.Println("diff "+name+" mm="+ToString(distance as int64)+" +Ydeg="+ToString(angle as int64)+" other="+Triple(q));
+        }
+        i+=1;
+    }
+    var tick:int32=0;
+    while (tick<=60) {
+        let u=(tick as float64)/60.0;
+        Assert(rig.CrossFade(a,u,b,u,u*u*(3.0-2.0*u)));
+        tick+=1;
+    }
+    rig.Sample(b,1.0);
+    i=0;
+    while (i<a.matrices.Len()) {
+        Assert(Math.Abs(a.matrices.Get(i)-b.matrices.Get(i))<0.000001);
+        i+=1;
+    }
+    Io.Println("crossfade=true ticks=61");
+}
+
+fn main() {
+    let source=Sys.FsReadByteBuf("build/art/FBX/ofFISHul.fbx");
+    let doc=cache.Load(source,"build/anim-girl.fbxcache").doc;
+    Assert(doc.ok);
+    let objects=doc.nodes.Get(fbx.Child(doc,0,"Objects")).children;
+    let links=fbx.Child(doc,0,"Connections");
+    let edges=doc.nodes.Get(links).children;
+    let takes:List<rig.Rig> = List.New();
+    var current:int32=0;
+    var layers:int32=0;
+    var i:int32=0;
+    while(i<objects.Len()){
+        let n=doc.nodes.Get(objects.Get(i));
+        if(n.name=="AnimationLayer" && n.props.Len()>=2) {
+            let name=n.props.Get(1).s;
+            doc.nodes.Get(links).children=Edges(doc,edges,n.props.Get(0).i);
+            let r=rig.Read(doc,doc);
+            layers+=1;
+            Io.Println("layer="+name+" error="+r.error+" start="+ToString(r.start)+" duration="+ToString(r.duration)+" curves="+ToString(r.curves.Len()));
+            if(r.ok) {
+                if (name.Contains("|pose_kakkoii_04_loop_f.anm:")) { current=takes.Len(); }
+                Audit(r);
+                takes.Push(r);
+            }
+        }
+        i+=1;
+    }
+    Assert(layers==3 && takes.Len()==2);
+    let standing=takes.Get(current);
+    Inspect(standing);
+    let parts=mesh.Read(doc);
+    Assert(parts.ok);
+    Materials(parts,standing);
+    Compare(standing,takes.Get(1-current));
+}

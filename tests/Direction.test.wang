@@ -1,0 +1,83 @@
+import "../src/Direction.wang" as direction;
+import "../src/Dialogue.wang" as talk;
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+@Version("1")
+
+fn Close(x:float64,y:float64)->bool {return Math.Abs(x-y)<0.000001;}
+
+@Test
+fn PresetInterruptionRetainsTheCurrentEyeAndVelocity(){
+    let rig=direction.New();
+    let d=talk.New("en");
+    let c=rig.c;
+    c.followX=0.38;c.followZ= -0.7;c.cloth=false;
+    rig.Select("2");
+    rig.Advance(289,d);
+    let before=c.radius;
+    rig.Advance(1,d);
+    let at=c.radius;
+    let eye=c.Eye();
+    Assert(at<before && at>1.14);
+    rig.Select("1"); rig.Advance(0,d);
+    Assert(bm.V3Len(bm.V3Sub(c.Eye(),eye))<0.000001);
+    rig.Advance(1,d);
+    Assert(c.radius<at && Math.Abs((at-before)-(c.radius-at))<0.0006);
+    rig.Advance(1800,d);
+    Assert(Close(c.yaw,-0.18));
+    Assert(Close(c.radius,4.18) && Close(c.pitch,0.121) && Close(c.focus,0.807));
+    Assert(!c.cloth && Close(c.followX,0.38) && Close(c.followZ,-0.7));
+}
+
+@Test
+fn NearestRevolutionAndFramePartition(){
+    let a=direction.New();let b=direction.New();
+    let d=talk.New("en");
+    let full=8.0*Math.Pi();
+    a.c.yaw=full-0.10;b.c.yaw=a.c.yaw;
+    a.Select("2");b.Select("2");
+    a.Advance(300,d);
+    b.Advance(173,d);b.Advance(127,d);
+    Assert(a.c.yaw>full-0.10 && a.c.yaw<full+0.20);
+    Assert(Close(a.c.radius,b.c.radius) && Close(a.c.yaw,b.c.yaw));
+    a.Advance(1900,d);
+    Assert(Close(a.c.yaw,full+0.2) && Close(a.c.focus,1.525) && Close(a.c.radius,1.14));
+    a.Select("1");a.Advance(2000,d);
+    Assert(Close(a.c.yaw,full-0.18));
+}
+
+@Test
+fn StoryEntryFollowsCuesAndExitsToWater(){
+    let rig=direction.New();
+    let d=talk.New("zh");
+    rig.Orbit(310,42,7);
+    let before=rig.c.Eye();
+    d.Start();rig.Start();rig.Advance(0,d);
+    Assert(bm.V3Len(bm.V3Sub(before,rig.c.Eye()))<0.000001);
+    d.Advance(4750);rig.Advance(4750,d);
+    Assert(d.cue==2 && Close(rig.c.radius,d.radius) && Close(rig.c.lean,d.lean));
+    d.Advance(8049);rig.Advance(8049,d);
+    let nearEnd=rig.c.Eye();
+    d.Advance(1);rig.Advance(1,d);
+    Assert(!d.active && Close(rig.c.radius,4.18) && Close(rig.c.lean,0.0));
+    Assert(bm.V3Len(bm.V3Sub(nearEnd,rig.c.Eye()))<0.000001);
+}
+
+@Test
+fn ManualOrbitOwnsPoseAndReleasesLean(){
+    let rig=direction.New();let d=talk.New("en");
+    d.Start();rig.Start();d.Advance(4700);rig.Advance(4700,d);
+    let lean=rig.c.lean;let radius=rig.c.radius;let yaw=rig.c.yaw;
+    d.Stop();rig.Orbit(9,6,1);
+    Assert(lean>0.1 && rig.c.lean==lean && Close(rig.c.radius,radius*0.92));
+    Assert(Close(rig.c.yaw,yaw+0.054));
+    rig.Advance(124,d);
+    Assert(rig.c.lean>0.0 && rig.c.lean<lean);
+    rig.Orbit(2,0,0);
+    rig.Advance(700,d);
+    Assert(Close(rig.c.radius,radius*0.92) && Close(rig.c.lean,0.0));
+    d.Start();rig.Start();d.Advance(4400);rig.Advance(4400,d);
+    let at=rig.c.Eye();d.Stop();rig.Advance(0,d);
+    Assert(bm.V3Len(bm.V3Sub(at,rig.c.Eye()))<0.000001);
+    rig.Advance(2000,d);
+    Assert(Close(rig.c.radius,4.18));
+}

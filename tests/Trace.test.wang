@@ -1,0 +1,17 @@
+import "../src/Trace.wang" as trace;
+@Version("1")
+@Test
+fn forward_ray_intersects_only_the_inside_of_a_triangle(){
+    let b=trace.New(8);
+    b.Add(0.0,1.0,0.0,0.0,0.0,1.0);
+    b.Add(0.3,1.0,0.0,0.0,0.0,1.0);
+    b.Add(0.0,1.0,0.1,0.0,0.0,1.0);
+    b.Add(-0.1,0.9,0.05,0.0,0.0,1.0);
+    b.Add(0.1,0.9,0.05,0.0,0.0,1.0);
+    b.Add(0.0,1.1,0.05,0.0,0.0,1.0);
+    b.Cast(0.0,0.0,1.0);
+    Assert(Math.Abs(b.Depth(0)-0.05)<0.000001);
+    Assert(b.Depth(1)>1.0 && b.Depth(2)>1.0);
+    b.Cast(0.0,0.0,-1.0);
+    Assert(b.Depth(2)>1.0);
+}

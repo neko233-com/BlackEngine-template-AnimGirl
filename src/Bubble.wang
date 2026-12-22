@@ -1,0 +1,152 @@
+// Camera-facing speech panel. Anchor follows the skinned mouth in world
+// space. Preserve legibility as the camera moves and flip at the edge.
+import os;
+import gui;
+import "Hud.wang" as hud;
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+import "../../BlackEngine/src/graphics/DesktopGL.wang" as gl;
+import "Dialogue.wang" as dialogue;
+@Version("1")
+
+fn Shader()->gui.MeshShader{
+    let vs="#version 120\n"+r#"void main(){gl_Position=gl_Vertex;}"#;
+    let fs="#version 120\n"+r#"
+uniform vec4 panel, view, hint, glyph;
+uniform sampler2D textMap;
+float pill(vec2 p,vec2 b,float r){
+    vec2 q=abs(p)-b+r;
+    return length(max(q,0.))+min(max(q.x,q.y),0.)-r;
+}
+void main(){
+    vec2 pitch=view.xy/view.zw;
+    vec2 point=vec2(gl_FragCoord.x,view.w-gl_FragCoord.y)*pitch;
+    vec2 p=(point-panel.xy)/panel.z;
+    float aa=.64*max(pitch.x,pitch.y)/panel.z;
+    float side=panel.w;
+    vec2 b=vec2(hint.x*.5+31.,38.);
+    float d=pill(p,b,22.);
+    vec2 tail=vec2(side*p.x-b.x,p.y-9.);
+    float tip=max(max(tail.x-17.,-tail.x-6.),abs(tail.y-.36*tail.x)+.55*tail.x-9.5);
+    d=min(d,tip);
+    float shade=pill(p-vec2(0.,6.),b+3.,25.);
+    float ink=1.-smoothstep(-aa,aa,d);
+    float alpha=max(ink,.26*exp2(-.145*max(0.,shade)));
+    vec3 color=mix(vec3(.015,.027,.09),vec3(.975,.982,1.),ink);
+    float border=smoothstep(-2.,-.5,d)*ink;
+    color=mix(color,vec3(.52,.83,.99),border);
+    vec2 uv=(p+vec2(-3.,-3.))/vec2(hint.x,24.)+.5;
+    if(uv.x>0. && uv.x<1. && uv.y>0. && uv.y<1.){
+        vec4 tex=texture2D(textMap,uv);
+        float coverage=glyph.x>.5?tex.a:1.-tex.r;
+        color=mix(color,vec3(.067,.104,.205),coverage);
+    }
+    vec2 icon=p-vec2(-b.x+23.,3.);
+    float gem=abs(icon.x)*1.45+abs(icon.y);
+    color=mix(color,vec3(.07,.55,.80),1.-smoothstep(6.5-aa,6.5+aa,gem));
+    if(hint.y>0.){
+        float bar=pill(p-vec2(0.,28.),vec2(b.x-29.,1.2),1.15);
+        vec3 tint=p.x<(2.*hint.z-1.)*(b.x-29.) ? vec3(.19,.66,.90) : vec3(.805,.866,.942);
+        color=mix(color,tint,1.-smoothstep(-aa,aa,bar));
+    }
+    gl_FragColor=vec4(color,alpha*hint.w);
+}
+"#;
+    let s=gui.mesh_shader(vs,fs);
+    if(s.error!=""){Panic(s.error);}
+    return s;
+}
+
+pub class Placement {x:float64;y:float64;side:float64;scale:float64;}
+
+// Anchor and bounds are logical coordinates, including the corner HUD.
+pub fn Place(w:int64,h:int64,label:int64,u:float64,v:float64,depth:float64)->Placement {
+    let width=w as float64;let height=h as float64;
+    let px=u*width;let py=v*height;
+    var side=1.0;
+    if(u<0.5){side= -1.0;}
+    let preferred=Math.Min(width/980.0,height/710.0)*(0.94+0.18/Math.Max(0.8,depth));
+    let extent=(label as float64)+62.0;
+    let scale=Math.Min(width*0.5/extent,Math.Min(1.62,Math.Max(0.95,preferred)));
+    let half=extent*0.5*scale;
+    let space=Math.Min(width*0.18,height*0.167/depth);
+    let x=Math.Max(half+14.0,Math.Min(width-half-14.0,px-side*(half+space+19.0*scale)));
+    let ui=hud.Scale(w,h);
+    var bottom=174.0*ui;
+    if(hud.Compact(w,h)){bottom=244.0*ui;}
+    let y=Math.Max(110.0*ui+46.0*scale,Math.Min(height-bottom-46.0*scale,py-18.0*scale));
+    return new Placement{x:x,y:y,side:side,scale:scale};
+}
+
+pub class Canvas {
+    shader:gui.MeshShader; width:int64; index:int32;
+    retina:gui.Texture;row:string;font:ptr;
+    push:ptr; pop:ptr; enable:ptr; disable:ptr; blend:ptr; start:ptr; vertex:ptr; end:ptr;
+
+    pub fn Prepare(v:gui.Ui,d:dialogue.Story){
+        if(d.line==""){return;}
+        self.width=328;
+        if(d.lang!=0){self.width=270;}
+        if(os.platform()=="macos"){
+            if(self.row!=d.line || self.font!=v.host.font){
+                gui.release_texture(self.retina);
+                let id=hud.RetinaLabel(v,d.line,self.width);
+                self.retina.image.id=id;
+                self.retina.image.owner=v.host.rc;
+                self.retina.image.w=self.width*2;self.retina.image.h=48;
+                self.retina.width=self.width*2;self.retina.height=48;
+                self.row=d.line;self.font=v.host.font;
+            }
+            return;
+        }
+        // Use the native GUI glyph cache for CJK shaping and fallback.
+        gui.label(v,0,-48,self.width,d.line,0,0xffffff);
+        var i:int32=0;
+        while(i<v.labels.Len()){
+            let item=v.labels.Get(i);
+            if(item.text==d.line && item.image.w==self.width){
+                self.index=i;
+                return;
+            }
+            i+=1;
+        }
+        Panic("Missing dialogue glyphs");
+    }
+
+    pub fn Draw(v:gui.Ui,d:dialogue.Story,anchor:bm.Vec4,pixelW:int64,pixelH:int64){
+        if(v.width<=0 || v.height<=0 || pixelW<=0 || pixelH<=0){return;}
+        if(d.line=="" || anchor.w<0.045 || Math.Abs(anchor.x)>anchor.w || Math.Abs(anchor.y)>anchor.w){return;}
+        var tex=self.retina;
+        var alphaGlyph=1.0;
+        if(self.retina.image.id==0){
+            tex=new gui.Texture{image:v.labels.Get(self.index).image,width:self.width,height:24};
+            alphaGlyph=0.0;
+        }
+        let point=Place(v.width,v.height,self.width,0.5+0.5*anchor.x/anchor.w,0.5-0.5*anchor.y/anchor.w,anchor.w);
+        var showProgress=0.0;
+        if(d.active){showProgress=1.0;}
+        let alpha=Math.Min(1.0,0.34+(d.age as float64)/135.0);
+        Ptr.CallVoid(self.push,0x000fffff);
+        Ptr.CallVoid(self.disable,2929);Ptr.CallVoid(self.disable,2884);
+        Ptr.CallVoid(self.enable,3042);Ptr.CallVoid(self.blend,770,771);
+        gui.begin_shader(self.shader,tex);
+        gui.mesh_uniform(self.shader,"panel",point.x,point.y,point.scale,point.side);
+        gui.mesh_uniform(self.shader,"view",v.width as float64,v.height as float64,pixelW as float64,pixelH as float64);
+        gui.mesh_uniform(self.shader,"glyph",alphaGlyph,0.0,0.0,0.0);
+        gui.mesh_uniform(self.shader,"hint",self.width as float64,showProgress,(d.state.time_ms as float64)/12800.0,alpha);
+        Ptr.CallVoid(self.start,5);
+        Ptr.CallVoid(self.vertex,-1,-1);Ptr.CallVoid(self.vertex,1,-1);
+        Ptr.CallVoid(self.vertex,-1,1);Ptr.CallVoid(self.vertex,1,1);
+        Ptr.CallVoid(self.end);
+        gui.end_shader(self.shader);
+        Ptr.CallVoid(self.pop);
+    }
+
+    pub fn Dispose(){gui.release_texture(self.retina);gui.release_shader(self.shader);}
+}
+
+pub fn New()->Canvas {
+    return new Canvas{shader:Shader(),width:0,index:0,retina:gui.blank(),row:"",font:Ptr.Null(),
+        push:gl.Proc("glPushAttrib"),pop:gl.Proc("glPopAttrib"),
+        enable:gl.Proc("glEnable"),disable:gl.Proc("glDisable"),blend:gl.Proc("glBlendFunc"),
+        start:gl.Proc("glBegin"),vertex:gl.Proc("glVertex2i"),end:gl.Proc("glEnd")};
+}

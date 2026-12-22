@@ -1,0 +1,316 @@
+// Fixed 60 Hz input. Authoritative positions and foot events are micrometres.
+// The two-bone solver below is pose presentation only.
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+@Version("1")
+
+fn Ease(i:int64,n:int64)->int64 {
+    if(i<=0){ return 0; }
+    if(i>=n){ return 1000000; }
+    return 1000000*i*i*(3*n-2*i)/(n*n*n);
+}
+
+fn Lift(i:int64,n:int64)->int64 {
+    if(i<=0 || i>=n){return 0;}
+    var height:int64=65000;
+    if(n==12){height=76000;}
+    return height*16*i*i*(n-i)*(n-i)/(n*n*n*n);
+}
+
+fn DX(command:int32)->int64 {
+    if(command%8==3){return -200000;}
+    if(command%8==4){return 200000;}
+    return 0;
+}
+fn DZ(command:int32)->int64 {
+    if(command%8==1){return -200000;}
+    if(command%8==2){return 200000;}
+    return 0;
+}
+fn Duration(command:int32)->int64 {
+    if(command>=8){return 24;}
+    return 36;
+}
+fn Inside(x:int64,z:int64)->bool {
+    return x>= -1000000 && x<=1000000 && z>= -600000 && z<=600000;
+}
+
+// Hermite segment between the two support poses. Both commands at a
+// junction use the same tangent (micrometres per tick).
+fn Hermite(distance:int64,i:int64,n:int64,enter:int64,leave:int64)->int64 {
+    return distance*Ease(i,n)/1000000+(enter*(n-i)-leave*i)*i*(n-i)/(n*n);
+}
+
+fn Mix(a:int64,b:int64,t:float64)->float64 {
+    return ((a as float64)+((b-a) as float64)*t)/1000000.0;
+}
+
+// Minimal rotation mapping a sampled limb direction to its solved direction.
+// The translation moves the sampled joint to its new pivot in FBX space.
+class Adjust {
+    a:float64;b:float64;c:float64;d:float64;e:float64;f:float64;
+    g:float64;h:float64;i:float64;x:float64;y:float64;z:float64;
+
+    fn Align(from:bm.Vec3,to:bm.Vec3,origin:bm.Vec3,target:bm.Vec3){
+        let u=bm.V3Norm(from); let v=bm.V3Norm(to);
+        let r=bm.V3Cross(u,v);
+        let t=1.0/(1.0+bm.V3Dot(u,v));
+        self.a=1.0-t*(r.y*r.y+r.z*r.z); self.b=t*r.x*r.y-r.z; self.c=t*r.x*r.z+r.y;
+        self.d=t*r.x*r.y+r.z; self.e=1.0-t*(r.x*r.x+r.z*r.z); self.f=t*r.y*r.z-r.x;
+        self.g=t*r.x*r.z-r.y; self.h=t*r.y*r.z+r.x; self.i=1.0-t*(r.x*r.x+r.y*r.y);
+        self.x=target.x-self.a*origin.x-self.b*origin.y-self.c*origin.z;
+        self.y=target.y-self.d*origin.x-self.e*origin.y-self.f*origin.z;
+        self.z=target.z-self.g*origin.x-self.h*origin.y-self.i*origin.z;
+    }
+}
+
+fn Identity()->Adjust {
+    return new Adjust{a:1.0,b:0.0,c:0.0,d:0.0,e:1.0,f:0.0,g:0.0,h:0.0,i:1.0,x:0.0,y:0.0,z:0.0};
+}
+
+fn Slot(pose:rig.Rig,name:string)->int32 {
+    var k:int32=0;
+    while(k<pose.bones.Len()){
+        if(pose.bones.Get(k).name==name){return k;}
+        k+=1;
+    }
+    Panic("Missing AK-74M joint "+name);
+    return -1;
+}
+
+fn Joint(pose:rig.Rig,index:int32)->bm.Vec3 {
+    let m=pose.bones.Get(index).world.m;
+    return bm.V3(m.Get(12),m.Get(13),m.Get(14));
+}
+
+fn Local(x:float64,y:float64,z:float64)->bm.Vec3 {
+    return bm.V3((0.9004471*x+0.4349655*z)/0.0094,y/0.0094,(0.9004471*z-0.4349655*x)/0.0094);
+}
+
+class Leg {
+    hip:int32; knee:int32; ankle:int32; toe:int32;
+    thigh:Adjust; calf:Adjust; foot:Adjust;
+
+    fn Bind(pose:rig.Rig,side:string){
+        self.hip=Slot(pose,side+"Thigh");
+        self.knee=Slot(pose,side+"Calf");
+        self.ankle=Slot(pose,side+"Foot");
+        self.toe=Slot(pose,side+"Toe0");
+    }
+
+    fn Solve(pose:rig.Rig,offset:bm.Vec3,root:bm.Vec3,envelope:float64){
+        let h=Joint(pose,self.hip); let k=Joint(pose,self.knee);
+        let a=Joint(pose,self.ankle); let toe=Joint(pose,self.toe);
+        let thigh=bm.V3Sub(k,h); let shin=bm.V3Sub(a,k);
+        let hh=bm.V3Add(h,root);
+        let aa=bm.V3Add(a,offset);
+        let reach=bm.V3Sub(aa,hh);
+        let len=bm.V3Len(reach);
+        let axis=bm.V3Norm(reach);
+        let span=bm.V3Dot(thigh,thigh);
+        let along=(span-bm.V3Dot(shin,shin)+len*len)/(2.0*len);
+        let height=Math.Sqrt(Math.Max(0.0,span-along*along));
+        // The two boots face different directions in the supplied stance.
+        // Keep each knee bending towards its own toe, including side steps.
+        let toeDir=bm.V3Sub(toe,a);
+        let pole=bm.V3Norm(bm.V3Sub(toeDir,bm.V3Scale(axis,bm.V3Dot(toeDir,axis))));
+        let target=bm.V3Add(hh,bm.V3Add(bm.V3Scale(axis,along),bm.V3Scale(pole,height)));
+        let kk=bm.V3Lerp(k,target,envelope);
+        self.thigh.Align(thigh,bm.V3Sub(kk,hh),h,hh);
+        self.calf.Align(shin,bm.V3Sub(aa,kk),k,kk);
+        // Preserve the boot orientation throughout the support phase.
+        self.foot.x=offset.x; self.foot.y=offset.y; self.foot.z=offset.z;
+    }
+}
+
+fn Chain()->Leg {
+    return new Leg{hip:-1,knee:-1,ankle:-1,toe:-1,thigh:Identity(),calf:Identity(),foot:Identity()};
+}
+
+pub class Motion {
+    keys:List<int32>; head:int32; queued:int32; phase:int64;
+    x:int64; z:int64; px:int64; pz:int64;
+    startX:int64; startZ:int64; dx:int64; dz:int64;
+    leftX:int64; leftY:int64; leftZ:int64; rightX:int64; rightY:int64; rightZ:int64;
+    footX:int64; footZ:int64;
+    oldLX:int64;oldLY:int64;oldLZ:int64;oldRX:int64;oldRY:int64;oldRZ:int64;
+    prior:int64; wave:int64;
+    duration:int64; enterX:int64; enterZ:int64; leaveX:int64; leaveZ:int64;
+    exitBlend:int64; entry:int64; stride:int64; priorStride:int64;
+    power:int64; previousPower:int64;
+    left:Leg; right:Leg; root:Adjust; groups:List<int32>;
+    matrices:List<float64>;
+
+    pub fn Key(key:string)->bool { return self.Queue(key,false); }
+    pub fn Queue(key:string,fast:bool)->bool {
+        if(self.queued>=8){ return false; }
+        let k=key.ToLower();
+        var dir:int32=0;
+        if(k=="w"){dir=1;}else if(k=="s"){dir=2;}
+        else if(k=="a"){dir=3;}else if(k=="d"){dir=4;}else{return false;}
+        if(fast){dir+=8;}
+        self.keys.Set((self.head+self.queued)%8,dir);
+        self.queued+=1;
+        return true;
+    }
+
+    pub fn Stop(){ self.queued=0; }
+
+    pub fn Phase(alpha:float64)->float64 {
+        return Mix(self.priorStride,self.stride,alpha)*2.0*Math.Pi();
+    }
+
+    pub fn Strength(alpha:float64)->float64 {
+        return Mix(self.previousPower,self.power,alpha);
+    }
+
+    fn Plan(){
+        let nx=self.startX+self.dx; let nz=self.startZ+self.dz;
+        var next:int32=0;
+        if(self.queued>0){
+            let command=self.keys.Get(self.head);
+            if(Inside(nx+DX(command),nz+DZ(command))){next=command;}
+        }
+        if(next!=0){
+            if(self.exitBlend<8){self.exitBlend+=1;}
+            let blend=Ease(self.exitBlend,8);
+            let span=self.duration+Duration(next);
+            self.leaveX=(self.dx+DX(next))*blend/(1000000*span);
+            self.leaveZ=(self.dz+DZ(next))*blend/(1000000*span);
+        }else if(self.exitBlend>0){
+            self.leaveX=self.leaveX*(self.exitBlend-1)/self.exitBlend;
+            self.leaveZ=self.leaveZ*(self.exitBlend-1)/self.exitBlend;
+            self.exitBlend-=1;
+        }
+    }
+
+    pub fn Tick()->bool {
+        self.px=self.x; self.pz=self.z; self.prior=self.wave;
+        self.oldLX=self.leftX; self.oldLY=self.leftY; self.oldLZ=self.leftZ;
+        self.oldRX=self.rightX; self.oldRY=self.rightY; self.oldRZ=self.rightZ;
+        self.previousPower=self.power; self.priorStride=self.stride;
+        if(self.phase==0){
+            if(self.queued==0){
+                self.leaveX=0; self.leaveZ=0;
+                if(self.wave>125000){self.wave-=125000;}else{self.wave=0;}
+                if(self.power>125000){self.power-=125000;}else{self.power=0;}
+                return false;
+            }
+            let key=self.keys.Get(self.head);
+            self.head=(self.head+1)%8; self.queued-=1;
+            self.dx=DX(key); self.dz=DZ(key);
+            self.startX=self.x; self.startZ=self.z;
+            if(!Inside(self.x+self.dx,self.z+self.dz)){return false;}
+            self.duration=Duration(key);
+            self.enterX=self.leaveX; self.enterZ=self.leaveZ;
+            self.leaveX=0; self.leaveZ=0;
+            self.entry=self.wave; self.exitBlend=0;
+            if(self.entry==0){
+                self.stride=0;
+                if(self.dx<0 || self.dz<0){self.stride=500000;}
+                self.priorStride=self.stride;
+            }
+        }
+        self.Plan();
+        self.phase+=1;
+        let n=self.duration; let half=n/2;
+        let t=Ease(self.phase,n);
+        self.x=self.startX+Hermite(self.dx,self.phase,n,self.enterX,self.leaveX);
+        self.z=self.startZ+Hermite(self.dz,self.phase,n,self.enterZ,self.leaveZ);
+        var l=self.phase; var r=self.phase-half;
+        if(self.dx<0 || self.dz<0){ l=self.phase-half; r=self.phase; }
+        self.leftX=self.startX+234000+self.dx*Ease(l,half)/1000000;
+        self.leftZ=self.startZ+129000+self.dz*Ease(l,half)/1000000;
+        self.leftY=124000+Lift(l,half);
+        self.rightX=self.startX+83000+self.dx*Ease(r,half)/1000000;
+        self.rightZ=self.startZ-169000+self.dz*Ease(r,half)/1000000;
+        self.rightY=123000+Lift(r,half);
+        self.stride+=self.phase*1000000/n-(self.phase-1)*1000000/n;
+        let envelope=4*t*(1000000-t)/1000000;
+        let bridge=self.entry*(1000000-t)/1000000+Ease(self.exitBlend,8)*t*7/10000000;
+        self.wave=bridge+(1000000-bridge)*envelope/1000000;
+        var target:int64=730000;
+        if(n==24){target=1000000;}
+        let desired=target*self.wave/1000000;
+        self.power=desired;
+        if(self.power>self.previousPower+95000){self.power=self.previousPower+95000;}
+        if(self.power<self.previousPower-95000){self.power=self.previousPower-95000;}
+        if(self.phase==n){
+            self.phase=0;
+            if(self.wave==0){self.power=0;}
+        }
+        if(l==half){self.footX=self.leftX-63000; self.footZ=self.leftZ+140000; return true;}
+        if(r==half){self.footX=self.rightX-152000; self.footZ=self.rightZ+55000; return true;}
+        return false;
+    }
+
+    pub fn X(alpha:float64)->float64 {return Mix(self.px,self.x,alpha);}
+    pub fn Z(alpha:float64)->float64 {return Mix(self.pz,self.z,alpha);}
+
+    fn Bind(pose:rig.Rig){
+        self.left.Bind(pose,"Bip01 L "); self.right.Bind(pose,"Bip01 R ");
+        var i:int32=0;
+        while(i<pose.slots.Len()){
+            var bone=pose.slots.Get(i).bone;
+            var group:int32=0;
+            while(bone>=0 && group==0){
+                if(bone==self.left.hip){group=1;}else if(bone==self.left.knee){group=2;}else if(bone==self.left.ankle){group=3;}
+                else if(bone==self.right.hip){group=4;}else if(bone==self.right.knee){group=5;}else if(bone==self.right.ankle){group=6;}
+                bone=pose.bones.Get(bone).parent;
+            }
+            self.groups.Push(group);
+            i+=1;
+        }
+        while(self.matrices.Len()<pose.matrices.Len()){ self.matrices.Push(0.0); }
+    }
+
+    pub fn Apply(pose:rig.Rig,alpha:float64)->bool {
+        let wave=Mix(self.prior,self.wave,alpha);
+        if(wave<=0.0){return false;}
+        if(self.groups.Len()==0){self.Bind(pose);}
+        Assert(self.matrices.Len()==pose.matrices.Len());
+        let x=self.X(alpha); let z=self.Z(alpha);
+        let lx=Mix(self.oldLX,self.leftX,alpha)-0.234-x;
+        let ly=Mix(self.oldLY,self.leftY,alpha)-0.124;
+        let lz=Mix(self.oldLZ,self.leftZ,alpha)-0.129-z;
+        let rx=Mix(self.oldRX,self.rightX,alpha)-0.083-x;
+        let ry=Mix(self.oldRY,self.rightY,alpha)-0.123;
+        let rz=Mix(self.oldRZ,self.rightZ,alpha)+0.169-z;
+        let sway=0.012*wave*Math.Cos(self.Phase(alpha));
+        let body=Local(sway,-0.037*wave+0.14*(ly+ry),0.0);
+        self.root.x=body.x;self.root.y=body.y;self.root.z=body.z;
+        let blend=Math.Min(1.0,wave*4.0);
+        self.left.Solve(pose,Local(lx,ly,lz),body,blend);
+        self.right.Solve(pose,Local(rx,ry,rz),body,blend);
+        let m=pose.matrices;
+        var i:int32=0;
+        while(i<self.groups.Len()){
+            let group=self.groups.Get(i);
+            var t=self.root;
+            if(group==1){t=self.left.thigh;}else if(group==2){t=self.left.calf;}else if(group==3){t=self.left.foot;}
+            else if(group==4){t=self.right.thigh;}else if(group==5){t=self.right.calf;}else if(group==6){t=self.right.foot;}
+            var j=i*16;
+            while(j<i*16+16){
+                let a=m.Get(j);let b=m.Get(j+1);let c=m.Get(j+2);let d=m.Get(j+3);
+                self.matrices.Set(j,t.a*a+t.b*b+t.c*c+t.x*d);
+                self.matrices.Set(j+1,t.d*a+t.e*b+t.f*c+t.y*d);
+                self.matrices.Set(j+2,t.g*a+t.h*b+t.i*c+t.z*d);
+                self.matrices.Set(j+3,d);
+                j+=4;
+            }
+            i+=1;
+        }
+        return true;
+    }
+}
+
+pub fn New()->Motion {
+    let keys:List<int32> = List.New();
+    while(keys.Len()<8){keys.Push(0);}
+    return new Motion{keys:keys,head:0,queued:0,phase:0,x:0,z:0,px:0,pz:0,startX:0,startZ:0,dx:0,dz:0,
+        leftX:234000,leftY:124000,leftZ:129000,rightX:83000,rightY:123000,rightZ:-169000,
+        oldLX:234000,oldLY:124000,oldLZ:129000,oldRX:83000,oldRY:123000,oldRZ:-169000,
+        footX:0,footZ:0,prior:0,wave:0,duration:36,enterX:0,enterZ:0,leaveX:0,leaveZ:0,entry:0,
+        exitBlend:0,stride:0,priorStride:0,power:0,previousPower:0,left:Chain(),right:Chain(),root:Identity(),
+        groups:List.New(),matrices:List.New()};
+}

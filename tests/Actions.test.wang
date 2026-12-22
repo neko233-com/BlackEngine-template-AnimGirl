@@ -1,0 +1,32 @@
+import "../src/Actions.wang" as action;
+@Version("1")
+@Test
+fn interruption_keeps_position_and_velocity(){
+    let a=action.New();
+    Assert(a.Request("q"));
+    var i:int32=0;
+    while(i<18){a.Tick();i+=1;}
+    let old=a.Value(3,1.0);
+    let speed=a.Speed(3);
+    Assert(old< -20.0);
+    Assert(a.Request("e"));
+    Assert(a.Value(3,1.0)==old && a.Speed(3)==speed);
+    a.Tick();
+    Assert(a.Value(3,0.0)==old);
+    Assert(Math.Abs(a.Value(3,1.0)-old)<8.0);
+    Assert(!a.Request("bogus") && a.key=="e");
+    i=0;
+    while(i<210){a.Tick();i+=1;}
+    Assert(a.key=="idle");
+    Assert(Math.Abs(a.Value(3,1.0)-58.0)<0.2);
+}
+@Test
+fn automatic_actions_and_stop(){
+    let a=action.New();
+    a.Request("z");
+    var i:int32=0;
+    while(i<152){a.Tick();i+=1;}
+    Assert(a.key=="e" && a.cycle);
+    a.Request("x");
+    Assert(!a.cycle && a.key=="idle");
+}

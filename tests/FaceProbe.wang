@@ -1,0 +1,282 @@
+import "../src/Model.wang" as model;
+import "../src/Camera.wang" as camera;
+import "../src/Picking.wang" as pick;
+import "../src/Cloth.wang" as cloth;
+import "../../BlackEngine/packages/asset-library/src/FbxMesh.wang" as mesh;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+@Version("1")
+
+fn Round(x:float64)->string {return ToString(Math.Floor(x*10000.0+0.5)/10000.0);}
+fn S(x:float64,y:float64,z:float64)->string {return "("+Round(x)+","+Round(y)+","+Round(z)+")";}
+fn V(p:List<float64>,i:int32)->bm.Vec3 {return bm.V3(p.Get(i*3),p.Get(i*3+1),p.Get(i*3+2));}
+fn Str(v:bm.Vec3)->string {return S(v.x,v.y,v.z);}
+fn Column(m:List<float64>,i:int32)->bm.Vec3 {
+    return bm.V3((0.9004471*m.Get(i)-0.4349655*m.Get(i+2))*0.0094,m.Get(i+1)*0.0094,(0.4349655*m.Get(i)+0.9004471*m.Get(i+2))*0.0094);
+}
+
+class Frame {
+    origin:bm.Vec3; a:bm.Vec3;b:bm.Vec3;c:bm.Vec3;
+    pub fn World(p:bm.Vec3)->bm.Vec3{
+        return bm.V3Add(self.origin,bm.V3Add(bm.V3Scale(self.a,p.x),bm.V3Add(bm.V3Scale(self.b,p.y),bm.V3Scale(self.c,p.z))));
+    }
+    pub fn Normal(n:bm.Vec3)->bm.Vec3{
+        return bm.V3Norm(bm.V3Add(bm.V3Scale(bm.V3Cross(self.b,self.c),n.x),bm.V3Add(
+            bm.V3Scale(bm.V3Cross(self.c,self.a),n.y),bm.V3Scale(bm.V3Cross(self.a,self.b),n.z))));
+    }
+}
+
+fn FrameAt(m:List<float64>,o:int32)->Frame {
+    let shift=bm.V3((0.9004471*6.23+0.4349655*6.49)*0.0094,2.129717755*0.0094,(0.4349655*6.23-0.9004471*6.49)*0.0094);
+    return new Frame{origin:bm.V3Add(shift,Column(m,o+12)),a:Column(m,o),b:Column(m,o+4),c:Column(m,o+8)};
+}
+
+fn Report(f:Frame,p:mesh.Part,i:int32,label:string){
+    let v=V(p.positions,i); let n=V(p.normals,i);
+    Io.Println(label+" local="+Str(v)+" n="+Str(n)+" world="+Str(f.World(v))+" wn="+Str(f.Normal(n)));
+}
+
+
+// Orthographic and perspective measurements operate on geometry, without
+// texture alpha, outline extrusion, MSAA, post-processing or readback.
+class Surfaces {
+    face:List<float64>; neck:List<float64>; others:List<float64>;
+    localX:List<float64>; localY:List<float64>; localZ:List<float64>;
+
+    fn Draw(p:mesh.Part,kind:int32,skin:rig.Mesh,pose:rig.Rig,vp:bm.Mat4,w:cloth.World){
+        let xs:List<float64> = List.New(); let ys:List<float64> = List.New(); let inv:List<float64> = List.New();
+        let v=pick.Point();
+        var i:int32=0;
+        while(i<p.points.Len()){
+            v.Transform(p,skin,pose.matrices,i,w,1.0,false,0.0);
+            let q=bm.Mat4Point(vp,bm.V3(v.x,v.y,v.z));
+            xs.Push(960.0*(1.0+q.x/q.w)-890.0);
+            ys.Push(540.0*(1.0-q.y/q.w)-400.0);
+            inv.Push(1.0/q.w);
+            i+=1;
+        }
+        i=0;
+        while(i<p.points.Len()){
+            let ax=xs.Get(i); let ay=ys.Get(i);
+            let bx=xs.Get(i+1); let by=ys.Get(i+1);
+            let cx=xs.Get(i+2); let cy=ys.Get(i+2);
+            let minX=Math.Max(0.0,Math.Min(ax,Math.Min(bx,cx)));
+            let maxX=Math.Min(415.0,Math.Max(ax,Math.Max(bx,cx)));
+            let minY=Math.Max(0.0,Math.Min(ay,Math.Min(by,cy)));
+            let maxY=Math.Min(399.0,Math.Max(ay,Math.Max(by,cy)));
+            let area=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
+            if(Math.Abs(area)<0.000001 || maxX<minX-1.0 || maxY<minY-1.0){i+=3;continue;}
+            var y=minY as int32;
+            while((y as float64)<=maxY){
+                var x=minX as int32;
+                while((x as float64)<=maxX){
+                    let dx=(x as float64)+0.5-ax; let dy=(y as float64)+0.5-ay;
+                    let u=(dx*(cy-ay)-dy*(cx-ax))/area;
+                    let t=(dy*(bx-ax)-dx*(by-ay))/area;
+                    if(u>=0.0 && t>=0.0 && u+t<=1.0){
+                        let k=y*416+x;
+                        let a=(1.0-u-t)*inv.Get(i);
+                        let b=u*inv.Get(i+1);
+                        let c=t*inv.Get(i+2);
+                        let z=1.0/(a+b+c);
+                        if(kind==0 && z<self.face.Get(k)){
+                            self.face.Set(k,z);
+                            let pos=p.positions; let j=i*3;
+                            self.localX.Set(k,z*(a*pos.Get(j)+b*pos.Get(j+3)+c*pos.Get(j+6)));
+                            self.localY.Set(k,z*(a*pos.Get(j+1)+b*pos.Get(j+4)+c*pos.Get(j+7)));
+                            self.localZ.Set(k,z*(a*pos.Get(j+2)+b*pos.Get(j+5)+c*pos.Get(j+8)));
+                        }
+                        if(kind==1 && z<self.neck.Get(k)){self.neck.Set(k,z);}
+                        if(kind==2 && z<self.others.Get(k)){self.others.Set(k,z);}
+                    }
+                    x+=1;
+                }
+                y+=1;
+            }
+            i+=3;
+        }
+    }
+
+    fn Stats(f:Frame,vp:bm.Mat4,eye:bm.Vec3){
+        var pixels:int32=0;var hidden:int32=0;var obstructed:int32=0;var conflict:int32=0;
+        var overlap:int32=0;var minGap=1000.0;
+        var k:int32=0;
+        while(k<self.face.Len()){
+            let z=self.face.Get(k);
+            if(z<8.0 && self.localY.Get(k)>0.116 && self.localZ.Get(k)< -0.18 && Math.Abs(self.localX.Get(k))<0.23){
+                pixels+=1;
+                let delta=self.neck.Get(k)-z;
+                if(self.neck.Get(k)<8.0){overlap+=1;minGap=Math.Min(minGap,delta);}
+                if(delta<0.0){hidden+=1;}
+                if(Math.Abs(delta)<0.0001){conflict+=1;}
+                if(self.others.Get(k)<z){obstructed+=1;}
+            }
+            k+=1;
+        }
+        Io.Println("jawPixels={pixels} overBody={overlap} hiddenByBody={hidden} gapBelow0.1mm={conflict} minGap="+Round(minGap)+" otherGeometry={obstructed}");
+        Assert(pixels>3000 && overlap>2400 && hidden==0 && conflict==0 && minGap>0.04);
+        var x:int32=96;
+        while(x<288){
+            var y:int32=399;
+            while(y>=0){
+                let j=y*416+x;
+                if(self.face.Get(j)<8.0 && self.localZ.Get(j)< -0.12 && self.face.Get(j)<self.neck.Get(j)){
+                    let sx=x+890;let sy=y+400;
+                    var gap="outside";
+                    if(self.neck.Get(j)<8.0){
+                        gap=Round(self.neck.Get(j)-self.face.Get(j));
+                        if(sx==1050 || sx==1082){
+                            let front=f.World(bm.V3(self.localX.Get(j),self.localY.Get(j),self.localZ.Get(j)));
+                            let neck=bm.V3Lerp(eye,front,self.neck.Get(j)/self.face.Get(j));
+                            let delta=bm.V3Sub(neck,f.origin);
+                            let bc=bm.V3Cross(f.b,f.c); let ac=bm.V3Cross(f.c,f.a); let ab=bm.V3Cross(f.a,f.b);
+                            let q=bm.V3Scale(bm.V3(bm.V3Dot(delta,bc),bm.V3Dot(delta,ac),bm.V3Dot(delta,ab)),1.0/bm.V3Dot(f.a,bc));
+                            let inward=bm.Mat4Point(vp,neck);
+                            Assert(Math.Abs(inward.w-self.neck.Get(j))<0.00001);
+                            Io.Println("neckAt=({sx},{sy}) onBody="+Str(neck)+" headLocal="+Str(q));
+                        }
+                    }
+                    Io.Println("border=({sx},{sy}) local="+S(self.localX.Get(j),self.localY.Get(j),self.localZ.Get(j))+" neckGap="+gap);
+                    break;
+                }
+                y-=1;
+            }
+            x+=16;
+        }
+    }
+}
+
+fn Depth(scene:model.Scene,f:Frame){
+    let d=new Surfaces{face:List.New(),neck:List.New(),others:List.New(),localX:List.New(),localY:List.New(),localZ:List.New()};
+    while(d.face.Len()<416*400){
+        d.face.Push(99.0);d.neck.Push(99.0);d.others.Push(99.0);
+        d.localX.Push(0.0); d.localY.Push(0.0); d.localZ.Push(0.0);
+    }
+    let c=camera.New();c.Key("2");
+    let vp=c.Projection(1920,1080);
+    let w=cloth.New();
+    var i:int32=0;
+    while(i<scene.parts.Len()){
+        let p=scene.parts.Get(i);
+        var kind:int32=2;
+        if(p.material.StartsWith("Face001_FB_Skin.")){kind=0;}
+        if(p.material=="skin.002"){kind=1;}
+        d.Draw(p,kind,scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry)),scene.pose,vp,w);
+        i+=1;
+    }
+    d.Stats(f,vp,c.Eye());
+}
+
+
+// Axis cuts interpolate the actual triangle edges instead of looking
+// for control points that happen to sit on a cut plane.
+fn Cut(p:mesh.Part,f:Frame,x:float64){
+    var highest= -1.0;
+    var pos=bm.V3(0.0,0.0,0.0);
+    var n=bm.V3(0.0,0.0,0.0);
+    var i:int32=0;
+    while(i<p.points.Len()){
+        let j=i-i%3+(i+1)%3;
+        let a=p.positions.Get(i*3);let b=p.positions.Get(j*3);
+        if((a<=x && b>x) || (b<=x && a>x)){
+            let t=(x-a)/(b-a);
+            let q=bm.V3Lerp(V(p.positions,i),V(p.positions,j),t);
+            if(q.z< -0.18 && q.y>highest){
+                highest=q.y;pos=q;
+                n=bm.V3Norm(bm.V3Lerp(V(p.normals,i),V(p.normals,j),t));
+            }
+        }
+        i+=1;
+    }
+    Assert(highest> -0.1);
+    Io.Println("section local="+Str(pos)+" n="+Str(n)+" world="+Str(f.World(pos))+" wn="+Str(f.Normal(n)));
+}
+
+fn Closest(p:mesh.Part,f:Frame,x:float64,y:float64,label:string){
+    var i:int32=0;
+    var err=10.0;var best:int32= -1;
+    while(i<p.points.Len()){
+        let u=p.positions.Get(i*3)-x;let v=p.positions.Get(i*3+1)-y;
+        if(p.positions.Get(i*3+2)< -0.28 && u*u+v*v<err){err=u*u+v*v;best=i;}
+        i+=1;
+    }
+    Assert(best>=0);
+    Report(f,p,best,label);
+}
+
+fn Edge(a:int32,b:int32)->int64{
+    if(a<b){return (a as int64)*4294967296+(b as int64);}
+    return (b as int64)*4294967296+(a as int64);
+}
+
+fn Topology(p:mesh.Part){
+    let edges:Map<int64,int32> = Map.New();
+    var i:int32=0;
+    while(i<p.points.Len()){
+        let j=i-i%3+(i+1)%3;
+        let id=Edge(p.points.Get(i),p.points.Get(j));
+        if(!edges.Has(id)){edges.Set(id,1);}else{edges.Set(id,edges.Get(id)+1);}
+        i+=1;
+    }
+    var jaw:int32=0;
+    var open:int32=0;
+    var repeated:int32=0;
+    i=0;
+    while(i<p.points.Len()){
+        let j=i-i%3+(i+1)%3;
+        let a=V(p.positions,i); let b=V(p.positions,j);
+        if(a.z< -0.18 && b.z< -0.18 && a.y>0.116 && b.y>0.116 && Math.Abs(a.x)<0.23 && Math.Abs(b.x)<0.23){
+            let count=edges.Get(Edge(p.points.Get(i),p.points.Get(j)));
+            if(count==1){open+=1;}
+            if(count>2){repeated+=1;}
+            jaw+=1;
+        }
+        i+=1;
+    }
+    Assert(jaw>=300 && open==0 && repeated==0);
+    Io.Println("jawDirectedEdges={jaw} boundary={open} nonmanifold={repeated}");
+}
+
+fn main(){
+    let scene=model.LoadRig("build/art");
+    let pose=scene.pose;
+    var i:int32=0;
+    while(i<pose.bones.Len()){
+        let b=pose.bones.Get(i);
+        if(b.name=="Bip01 Head" || b.name=="Bip01 Neck"){
+            let tf=FrameAt(b.world.m,0);
+            Io.Println("joint="+b.name+" origin="+Str(tf.origin)+" axes="+Str(tf.a)+Str(tf.b)+Str(tf.c));
+        }
+        i+=1;
+    }
+    var face:int32= -1;
+    i=0;
+    while(i<scene.parts.Len()){
+        let p=scene.parts.Get(i);
+        if(p.material.StartsWith("Face001_FB_Skin.")){face=i;}
+        i+=1;
+    }
+    Assert(face>=0);
+    let p=scene.parts.Get(face);
+    let skin=pose.meshes.Get(rig.Geometry(pose,p.geometry));
+    let id=skin.joints.Get(p.points.Get(0)*4);
+    let f=FrameAt(pose.matrices,id*16);
+    Io.Println("faceSlot={id} bone="+pose.names.Get(id)+" origin="+Str(f.origin)+" axes="+Str(f.a)+Str(f.b)+Str(f.c));
+    i=0;
+    var nose:int32=0; var chin:int32=0;
+    while(i<p.points.Len()){
+        Assert(skin.joints.Get(p.points.Get(i)*4)==id && skin.weights.Get(p.points.Get(i)*4)==1.0);
+        if(p.positions.Get(i*3+2)<p.positions.Get(nose*3+2)){nose=i;}
+        if(p.positions.Get(i*3+1)>p.positions.Get(chin*3+1)){chin=i;}
+        i+=1;
+    }
+    Report(f,p,nose,"nose");
+    Report(f,p,chin,"chin");
+    Topology(p);
+    Cut(p,f,0.0); Cut(p,f,0.05); Cut(p,f,0.1); Cut(p,f,0.15); Cut(p,f,0.2); Cut(p,f,0.25); Cut(p,f,0.3);
+    Closest(p,f,0.0,0.065,"upperLip");Closest(p,f,0.0,0.095,"lowerLip");
+    Closest(p,f,0.21,-0.105,"underEye"); Closest(p,f,-0.21,-0.105,"underEye");
+    Closest(p,f,0.0,0.20,"chinFront");
+    Assert(pose.names.Get(id)=="Bip01 Head" && p.positions.Get(chin*3+1)>0.22);
+    Depth(scene,f);
+}

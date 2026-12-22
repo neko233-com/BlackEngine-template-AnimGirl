@@ -1,0 +1,99 @@
+import "../src/Walk.wang" as walk;
+@Version("1")
+
+@Test
+fn footfalls_and_replay(){
+    let a=walk.New(); let b=walk.New();
+    Assert(!a.Key("?") && !a.Tick() && a.X(1.0)==0.0);
+    Assert(a.Key("d") && a.Key("W"));
+    Assert(b.Key("d") && b.Key("W"));
+    var i:int64=1;
+    var events:int64=0;
+    while(i<=72){
+        let foot=a.Tick();
+        Assert(foot==b.Tick());
+        Assert(foot==(i%18==0));
+        Assert(a.leftX==b.leftX && a.rightZ==b.rightZ && a.leftY==b.leftY);
+        Assert(a.X(0.5)==b.X(0.5) && a.Z(0.5)==b.Z(0.5));
+        if(foot){ events+=1; Assert(a.footX==b.footX && a.footZ==b.footZ); }
+        if(i==9){Assert(a.leftY>170000 && a.rightY==123000 && a.rightX==83000);}
+        if(i==18){Assert(a.footX==371000 && a.footZ==269000);}
+        if(i==27){Assert(a.rightY>170000 && a.leftX==434000);}
+        i+=1;
+    }
+    Assert(events==4 && a.X(1.0)==0.2 && a.Z(1.0)== -0.2);
+    Assert(!a.Tick() && a.X(0.5)==0.2 && a.Z(0.5)== -0.2);
+}
+
+@Test
+fn queue_and_stage_limits(){
+    let m=walk.New();
+    var i:int32=0;
+    while(i<8){ Assert(m.Key("a")); i+=1; }
+    Assert(!m.Key("s"));
+    i=0;
+    var hits:int32=0;
+    while(i<300){if(m.Tick()){hits+=1;} i+=1;}
+    Assert(m.X(1.0)== -1.0 && hits==10);
+    Assert(m.Key("s"));
+    i=0; while(i<36){m.Tick(); i+=1;}
+    Assert(m.Z(1.0)==0.2);
+}
+@Test
+fn chain_carries_velocity_and_phase(){
+    let m=walk.New();
+    Assert(m.Key("d") && m.Key("d") && m.Key("d"));
+    var prev:int64=0;
+    var i:int64=0;
+    while(i<108){
+        let contact=m.Tick(); i+=1;
+        Assert(contact==(i%18==0));
+        let speed=m.x-prev;
+        if(i>=33 && i<=75){ Assert(speed>4500 && speed<6500); }
+        if(i==36 || i==72){
+            Assert(m.Strength(1.0)>0.5 && m.wave>0);
+            Assert(Math.Abs(Math.Sin(m.Phase(1.0)))<0.0001);
+        }
+        if(i==45){Assert(Math.Sin(m.Phase(1.0))>0.99);}
+        if(i==63){Assert(Math.Sin(m.Phase(1.0))< -0.99);}
+        if(i==1 || i==108){Assert(speed<800);}
+        prev=m.x;
+    }
+    Assert(m.x==600000 && m.Strength(1.0)==0.0);
+}
+
+@Test
+fn fast_turn_and_cancel(){
+    let m=walk.New();
+    Assert(!m.Queue("!",true));
+    Assert(m.Queue("a",true) && m.Key("w") && m.Queue("s",true));
+    var i:int64=0;
+    while(i<60){
+        let foot=m.Tick();i+=1;
+        Assert(foot==(i==12 || i==24 || i==42 || i==60));
+        if(i==6){Assert(m.rightY>190000 && Math.Sin(m.Phase(1.0))< -0.99);}
+        if(i==24){Assert(m.x== -200000 && m.z==0 && m.Strength(1.0)>0.5);}
+        if(i==46){m.Stop();}
+    }
+    Assert(!m.Tick() && m.phase==0 && m.queued==0);
+    Assert(m.x== -200000 && m.z== -200000 && m.Strength(1.0)==0.0);
+    Assert(m.leftY==124000 && m.rightY==123000);
+}
+
+@Test
+fn late_input_and_reverse(){
+    let m=walk.New();
+    Assert(m.Key("d"));
+    var i:int64=0;
+    while(i<96){
+        if(i==21){Assert(m.Key("d") && m.Queue("a",true));}
+        let before=m.x;
+        m.Tick(); i+=1;
+        let speed=m.x-before;
+        Assert(speed<14000 && speed> -14000);
+        if(i==36 || i==37){ Assert(speed>4000); }
+        if(i==72){ Assert(m.x==400000 && speed<800); }
+        if(i==73){ Assert(speed<0 && speed> -1500); }
+    }
+    Assert(m.x==200000 && m.z==0 && m.Strength(1.0)==0.0);
+}

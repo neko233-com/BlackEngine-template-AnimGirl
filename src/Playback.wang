@@ -1,0 +1,108 @@
+// A 2 s looping take sampled at 120 Hz to include half ticks. Store world joint origins
+// for the IK solver alongside palette matrices. No duplicate mesh per actor.
+import "Model.wang" as model;
+import "Walk.wang" as walk;
+import "Actions.wang" as action;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+@Version("1")
+
+class Frame { values:List<float64>; middle:List<float64>; }
+
+pub class Player {
+    scene:model.Scene; gait:walk.Motion; actions:action.Player;
+    frames:List<Frame>; useCache:bool;
+
+    fn Bake(){
+        let r=self.scene.pose;
+        if(r.duration!=2.0){Panic("Expected two second AK-74M loop");}
+        var n:int32=0;
+        while(n<=240){
+            rig.Sample(r,(n as float64)/120.0);
+            let f=new Frame{values:List.New(),middle:List.New()};
+            var i:int32=0;
+            while(i<r.matrices.Len()){f.values.Push(r.matrices.Get(i));i+=1;}
+            i=0;
+            while(i<r.bones.Len()){
+                let p=r.bones.Get(i).world.m;
+                f.values.Push(p.Get(12));f.values.Push(p.Get(13));f.values.Push(p.Get(14));
+                i+=1;
+            }
+            self.frames.Push(f);n+=1;
+        }
+        // Fast motion can curve away from matrix interpolation. Refine
+        // just those spans whose midpoint exceeds the pose tolerance.
+        n=0;
+        while(n<240){
+            let f=self.frames.Get(n);
+            let b=self.frames.Get(n+1).values;
+            rig.Sample(r,((n as float64)+0.5)/120.0);
+            var j:int32=0;
+            while(j<r.matrices.Len()){
+                if(Math.Abs((f.values.Get(j)+b.Get(j))*0.5-r.matrices.Get(j))>0.04){break;}
+                j+=1;
+            }
+            if(j<r.matrices.Len()){
+                j=0;
+                while(j<r.matrices.Len()){f.middle.Push(r.matrices.Get(j));j+=1;}
+                j=0;
+                while(j<r.bones.Len()){
+                    let p=r.bones.Get(j).world.m;
+                    f.middle.Push(p.Get(12));f.middle.Push(p.Get(13));f.middle.Push(p.Get(14));
+                    j+=1;
+                }
+            }
+            n+=1;
+        }
+        rig.Sample(r,0.0);
+    }
+
+    pub fn Base(t:float64){
+        let r=self.scene.pose;
+        let seconds=t-2.0*Math.Floor(t/2.0);
+        if(!self.useCache){rig.Sample(r,seconds);return;}
+        let pos=seconds*120.0;
+        let at=Math.Floor(pos);
+        let n=at as int32;
+        let f=self.frames.Get(n);
+        var a=f.values;var b=self.frames.Get(n+1).values;
+        var w=pos-at;
+        if(f.middle.Len()>0){
+            if(w<0.5){b=f.middle;w*=2.0;}else{a=f.middle;w=w*2.0-1.0;}
+        }
+        var i:int32=0;
+        while(i<r.matrices.Len()){
+            let x=a.Get(i);
+            r.matrices.Set(i,x+(b.Get(i)-x)*w);i+=1;
+        }
+        var j:int32=0;
+        while(j<r.bones.Len()){
+            let p=r.bones.Get(j).world.m;
+            var k:int32=12;
+            while(k<15){
+                let x=a.Get(i);p.Set(k,x+(b.Get(i)-x)*w);
+                i+=1;k+=1;
+            }
+            j+=1;
+        }
+    }
+
+    pub fn Sample(t:float64,alpha:float64){
+        self.Base(t);
+        let r=self.scene.pose;
+        self.actions.Apply(r,self.gait,alpha);
+        var i:int32=0;
+        while(i<r.matrices.Len()){
+            r.matrices.Set(i,self.actions.matrices.Get(i));i+=1;
+        }
+        if(self.gait.Apply(r,alpha)){
+            i=0;
+            while(i<r.matrices.Len()){r.matrices.Set(i,self.gait.matrices.Get(i));i+=1;}
+        }
+    }
+}
+
+pub fn Load(root:string)->Player{
+    let p=new Player{scene:model.LoadRig(root),actions:action.New(),gait:walk.New(),frames:List.New(),useCache:true};
+    p.Bake();
+    return p;
+}

@@ -1,0 +1,156 @@
+import "../src/Studio.wang" as studio;
+import "../src/Camera.wang" as camera;
+import "../src/Surface.wang" as surface;
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+import "../../BlackEngine/src/physics/Water.wang" as water;
+import "../src/StudioShader.wang" as shaders;
+@Version("1")
+
+@Test
+fn LogicalQualityNeverChangesOutputDimensions(){
+    AssertEq(studio.DefaultDensity(),2);
+    Assert(studio.ValidDensity(1632,918,1));
+    Assert(studio.ValidDensity(1632,918,2));
+    Assert(studio.ValidDensity(1632,918,3));
+    Assert(!studio.ValidDensity(1632,918,4));
+    Assert(!studio.ValidDensity(0,918,2));
+    Assert(!studio.ValidDensity(16384,918,3));
+    Assert(!studio.ValidDensity(9223372036854775807,918,3));
+    AssertEq(studio.ScaleRatio(1632,3264,1),0.5);
+    AssertEq(studio.ScaleRatio(1632,3264,2),1.0);
+    AssertEq(studio.ScaleRatio(1632,3264,3),1.5);
+}
+
+@Test
+fn FullHdStudioBudget(){
+    let plan=studio.Plan(1920,1080);
+    Assert(plan.valid);
+    AssertEq(plan.glowWidth,480);
+    AssertEq(plan.glowHeight,270);
+    // HDR scene, two bloom buffers, six 1024-square HDR faces and RGBA8 waves.
+    AssertEq(plan.colorBytes,69030912);
+}
+
+@Test
+fn CoverageIncludesLastPixel(){
+    let odd=studio.Plan(1919,1077);
+    Assert(odd.valid && odd.glowWidth==480 && odd.glowHeight==270);
+    let single=studio.Plan(1,1);
+    Assert(single.valid && single.glowWidth==1 && single.glowHeight==1);
+    AssertEq(single.colorBytes,50368536);
+}
+
+@Test
+fn RefuseInvalidTargetsBeforeCallingGL(){
+    Assert(!studio.Plan(0,1080).valid);
+    Assert(!studio.Plan(1920,-1).valid);
+    Assert(!studio.Plan(16385,1).valid);
+    Assert(!studio.Plan(1,16385).valid);
+    AssertEq(studio.Plan(2147483647,2147483647).colorBytes,0);
+}
+
+fn VerifyRay(c:camera.Camera,point:bm.Vec3) {
+    let view=c.Projection(1920,1080);
+    let clip=bm.Mat4Point(view,point);
+    let lens=studio.LensFor(c,1920,1080);
+    let dx=bm.V3Scale(lens.right,clip.x/clip.w);
+    let dy=bm.V3Scale(lens.up,clip.y/clip.w);
+    let ray=bm.V3Add(lens.forward,bm.V3Add(dx,dy));
+    let world=bm.V3Add(lens.origin,bm.V3Scale(ray,clip.w));
+    Assert(Math.Abs(world.x-point.x)<0.000001);
+    Assert(Math.Abs(world.y-point.y)<0.000001);
+    Assert(Math.Abs(world.z-point.z)<0.000001);
+}
+
+@Test
+fn BackdropAndCharacterUseTheSameCamera(){
+    let c=camera.New();
+    VerifyRay(c,bm.V3(-0.03,0.0,-0.18));
+    VerifyRay(c,bm.V3(0.28,0.0,0.21));
+    c.Key("2");
+    VerifyRay(c,bm.V3(0.06,1.56,0.02));
+    c.Orbit(-386,80,-3);
+    VerifyRay(c,bm.V3(-0.21,1.42,-0.17));
+}
+
+@Test
+fn OnlyLightingChangesTheSky(){
+    let c=camera.New();
+    let lens=studio.LensFor(c,1920,1080);
+    c.Key("c"); c.Key("p"); c.Key(" ");
+    Assert(lens.Matches(c));
+    c.Orbit(3,0,0);
+    Assert(!lens.Matches(c));
+    Assert(lens.SameSky(c));
+    c.Key("1"); c.Key("l");
+    Assert(!lens.Matches(c));
+    Assert(!lens.SameSky(c));
+    c.Key("l"); c.Key("l");
+    Assert(lens.Matches(c));
+    c.Key("2");
+    Assert(!lens.Matches(c));
+    Assert(lens.SameSky(c));
+}
+
+@Test
+fn DirectionalSkyIsSharedByEyeAndReflection(){
+    let backdrop=shaders.Backdrop();
+    let ocean=shaders.Ocean();
+    Assert(backdrop.Contains("CubeDirection(cubeFace.x,uv)"));
+    Assert(!backdrop.Contains("aim.xyz"));
+    Assert(ocean.Contains("uniform samplerCube skyMap;"));
+    Assert(ocean.Contains("textureCube(skyMap,d)") && ocean.Contains("sky(reflection)"));
+}
+
+@Test
+fn WaveTexturePreservesAdjacentTicks(){
+    let field=water.Grid(96,40000);
+    field.Invalidate();
+    Assert(field.Pack() && field.width==96 && field.height==96);
+    Assert(!field.Pack());
+    Assert(field.Impulse(20000,-20000,10000));
+    Assert(field.Pack() && field.left==47 && field.top==46 && field.width==3 && field.height==3);
+    AssertEq(studio.WavePixel(field.pixels,16),4278223016);
+    field.Step();
+    Assert(field.Pack() && field.width==5 && field.height==5);
+    AssertEq(field.pixels[49],168);
+    Assert(shaders.Ocean().Contains("mix(pair.g,pair.r,grid.x)"));
+}
+
+fn VerifyWaterClick(c:camera.Camera,mx:int64,my:int64){
+    let hit=surface.Plane(c,1920,1080,mx,my);
+    Assert(hit.ok);
+    let lens=studio.LensFor(c,1920,1080);
+    let u=((mx as float64)+0.5)/960.0-1.0;
+    let v=1.0-((my as float64)+0.5)/540.0;
+    let ray=bm.V3Norm(bm.V3Add(lens.forward,bm.V3Add(bm.V3Scale(lens.right,u),bm.V3Scale(lens.up,v))));
+    let t= -lens.origin.y/ray.y;
+    Assert(t>0.0 && t<=24.0);
+    Assert(Math.Abs(lens.origin.x+t*ray.x-hit.x)<0.000001);
+    Assert(Math.Abs(lens.origin.z+t*ray.z-hit.z)<0.000001);
+}
+
+@Test
+fn ClickAndShadingAgreeOnTheWaterPlane(){
+    let c=camera.New();
+    VerifyWaterClick(c,475,891);
+    VerifyWaterClick(c,1421,805);
+    c.Orbit(705,68,-5);
+    VerifyWaterClick(c,1142,930);
+}
+
+@Test
+fn FollowRetainsWorldAnchoredWaves(){
+    let c=camera.New();
+    let before=studio.LensFor(c,1920,1080);
+    c.followX=0.65;
+    Assert(!before.Matches(c));
+    let xOnly=studio.LensFor(c,1920,1080);
+    c.followZ= -0.83;
+    Assert(!xOnly.Matches(c));
+    VerifyWaterClick(c,1122,903);
+    VerifyRay(c,bm.V3(0.42,0.0,-0.62));
+    let after=studio.LensFor(c,1920,1080);
+    Assert(after.Matches(c));
+    Assert(bm.V3Len(bm.V3Sub(after.forward,before.forward))<0.000001);
+}

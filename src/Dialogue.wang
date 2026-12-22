@@ -1,0 +1,114 @@
+import "../../BlackEngine/src/animation/Timeline.wang" as time;
+@Version("1")
+
+fn Text(lang:int32,cn:string,tw:string,en:string)->string {
+    if(lang==1){return cn;}
+    if(lang==2){return tw;}
+    return en;
+}
+
+fn Reply(lang:int32,zone:string)->string {
+    if(zone=="hair"){return Text(lang,"别动，我数数你弄乱了几根头发。","別動，我數數你弄亂了幾根頭髮。","Hey! I just fixed my hair.");}
+    if(zone=="face"){return Text(lang,"看这么久，记住我的眼睛了吗？","看這麼久，記住我的眼睛了嗎？","Know my eye color by heart yet?");}
+    if(zone=="headset"){return Text(lang,"听见啦。你刚才在偷偷笑。","聽見啦。你剛才在偷偷笑。","I can hear you laughing, you know.");}
+    if(zone=="gloves"){return Text(lang,"啪！击掌成功。再来一次？","啪！擊掌成功。再來一次？","High five! One more?");}
+    if(zone=="gear"){return Text(lang,"找糖？最后一颗给你留着呢。","找糖？最後一顆給你留著呢。","I saved you the last piece of candy.");}
+    if(zone=="skirt"){return Text(lang,"风这么大，帮我找个背风的地方吧。","風這麼大，幫我找個背風的地方吧。","Windy up here. Shall we find cover?");}
+    if(zone=="boots"){return Text(lang,"新靴子。敢跟我比一场短跑吗？","新靴子。敢跟我比一場短跑嗎？","New boots. Race you to the gate?");}
+    if(zone=="outfit"){return Text(lang,"今天这身，能得几分？","今天這身，能得幾分？","So, how do I look?");}
+    return "";
+}
+
+fn Cue(lang:int32,id:int64,answer:string)->string {
+    if(id==1){return Text(lang,"指挥官，靠近点。告诉你个秘密。","指揮官，靠近點。告訴你個祕密。","Come closer. I have a secret.");}
+    if(id==2){return Text(lang,"嘘……你怎么比我还紧张？","噓……你怎麼比我還緊張？","Shh… Why are you so nervous?");}
+    if(id==3){return Text(lang,"猜猜看？点一下我的手，给你提示。","猜猜看？點一下我的手，給你提示。","Tap my glove for a hint.");}
+    if(id==4){
+        if(answer=="gloves"){return Text(lang,"击掌为证，明天也来陪我。","擊掌為證，明天也來陪我。","High five! Same time tomorrow?");}
+        if(answer!=""){return Text(lang,"点错啦。还是说，你是故意的？","點錯啦。還是說，你是故意的？","Missed! Or did you mean to do that?");}
+        return Text(lang,"骗你的。只是想看你笑一下。","騙你的。只是想看你笑一下。","Got you. I just wanted to see you smile.");}
+    return "";
+}
+
+fn Track(name:string,a:int64,b:int64,c:int64,d:int64,e:int64,f:int64)->time.Track {
+    let t:List<int64> = List.New(); let v:List<int64> = List.New();
+    t.Push(0); t.Push(2450); t.Push(4700); t.Push(6950); t.Push(9600); t.Push(12800);
+    v.Push(a); v.Push(b); v.Push(c); v.Push(d); v.Push(e); v.Push(f);
+    return time.TrackNew(name,t,v);
+}
+
+pub class Story {
+    state:time.TimelineState; cues:time.EventTrack;
+    distance:time.Track; height:time.Track; turn:time.Track; tilt:time.Track;
+    active:bool; lang:int32; line:string; answer:string; offset:float64;
+    ttl:int64; radius:float64; focus:float64; yaw:float64; lean:float64;
+    age:int64; cue:int64;
+
+    pub fn Start(){
+        time.TimelineRestart(self.state);
+        self.active=true;self.ttl=0;self.offset=0.0;self.answer="";self.age=0;
+        self.Advance(0);
+    }
+    pub fn Stop(){
+        self.active=false;self.ttl=0;self.lean=0.0;self.line="";self.offset=0.0;
+    }
+    pub fn Hit(zone:string,offset:float64){
+        if(zone=="" && self.active){return;}
+        self.answer=zone;
+        self.line=Reply(self.lang,zone);
+        self.offset=offset;self.age=0;
+        self.ttl=3600;
+        if(self.active){self.ttl=1600;}
+    }
+    pub fn Advance(ms:int64){
+        if(ms<0){return;}
+        self.age+=ms;
+        if(self.ttl>0){self.ttl-=ms;}
+        if(!self.active){
+            if(self.ttl<=0){self.line="";}
+            return;
+        }
+        time.TimelineAdvanceWithEvents(self.state,self.cues,ms);
+        let at=self.state.time_ms;
+        let k=self.distance.keys;
+        var i:int32=1;
+        while(i<k.Len()-1 && k.Get(i).time_ms<at){i+=1;}
+        let start=k.Get(i-1).time_ms;
+        let span=k.Get(i).time_ms-start;
+        let u=(at-start)*10000/span;
+        let sample=start+span*u*u*(30000-2*u)/1000000000000;
+        self.radius=time.FromFixed(time.TrackSample(self.distance,sample));
+        self.focus=time.FromFixed(time.TrackSample(self.height,sample));
+        self.yaw=time.FromFixed(time.TrackSample(self.turn,sample));
+        self.lean=time.FromFixed(time.TrackSample(self.tilt,sample));
+        let id=time.EventSample(self.cues,at);
+        if(self.ttl<=0){
+            let msg=Cue(self.lang,id,self.answer);
+            if(self.line!=msg){self.age=0;}
+            self.line=msg;
+        }
+        self.cue=id;
+        if(self.state.finished){self.Stop();}
+    }
+}
+
+pub fn New(language:string)->Story{
+    let s=language.ToLower().Replace("_","-");
+    var lang:int32=0;
+    if(s=="zh" || s.StartsWith("zh-")){
+        lang=1;
+        if(s.Contains("hant") || s.Contains("-tw") || s.Contains("-mo") || s.Contains("-hk")){lang=2;}
+    }
+    let times:List<int64> = List.New(); let ids:List<int64> = List.New();
+    times.Push(0);times.Push(3200);times.Push(5600);times.Push(8900);times.Push(11900);
+    ids.Push(1);ids.Push(2);ids.Push(3);ids.Push(4);ids.Push(0);
+    let cues=time.EventTrackNew(times,ids);
+    Assert(cues.ok);
+    return new Story{state:time.TimelineStateNew(12800,false,1000),cues:cues,
+        distance:Track("dolly",3780,1480,1060,1450,1160,3780),
+        height:Track("look",875,1460,1515,1465,1510,875),
+        turn:Track("orbit",-180,85,170,-170,60,-180),
+        tilt:Track("lean",0,35,145,42,100,0),
+        active:false,lang:lang,line:"",answer:"",offset:0.0,ttl:0,radius:3.78,
+        focus:0.875,yaw: -0.18,lean:0.0,age:0,cue:0};
+}

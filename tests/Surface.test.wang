@@ -1,0 +1,25 @@
+import "../src/Surface.wang" as water;
+import "../src/Camera.wang" as camera;
+@Version("1")
+
+@Test
+fn plane_hit_and_background_miss(){
+    let c=camera.New();
+    let p=water.Plane(c,1920,1080,960,1010);
+    Assert(p.ok && Math.Abs(p.x)<0.2 && Math.Abs(p.z)<0.4);
+    Assert(!water.Plane(c,1920,1080,960,10).ok);
+}
+
+@Test
+fn splash_replay_and_evaporation(){
+    let a=water.NewSized(12,320000);let b=water.NewSized(12,320000);
+    a.Splash(380000,340000,true);b.Splash(380000,340000,true);
+    Assert(a.active>32 && a.water.rings.Get(0).x==380000);
+    var t:int32=0;
+    while(t<50){a.Tick();b.Tick();t+=1;}
+    Assert(a.contacts>0 && a.Hash()==b.Hash() && a.water.field.Hash()==b.water.field.Hash());
+    while(t<340){a.Tick();t+=1;}
+    Assert(a.active==0 && a.WetCount()==0);
+    b.Splash(3800000,1000000,false);
+    Assert(a.Hash()!=b.Hash());
+}

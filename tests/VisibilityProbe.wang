@@ -1,0 +1,43 @@
+import "../src/Playback.wang" as actor;
+import "../src/Visibility.wang" as clip;
+import "../src/Picking.wang" as pick;
+import "../src/Cloth.wang" as cloth;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+@Version("1")
+
+fn main(){
+    let p=actor.Load("build/art");
+    let v=clip.Build(p.scene);
+    let point=pick.Point();let w=cloth.New();
+    var tested:int64=0;var rejected:int64=0;
+    var tick:int32=0;
+    while(tick<240){
+        if(tick==30){p.actions.Request("q");}
+        if(tick==77){p.actions.Request("b");p.gait.Key("w");}
+        if(tick==140){p.actions.Request("e");}
+        if(tick==180){p.actions.Request("v");}
+        p.actions.Tick();p.gait.Tick();
+        p.Sample((tick as float64)/60.0,1.0);
+        v.Reset();v.Include(p.scene.pose.matrices);
+        if(tick%10==0){
+            var i:int32=0;
+            while(i<p.scene.parts.Len()){
+                let part=p.scene.parts.Get(i);
+                tested+=1;
+                if(!v.draw.Get(i) && !part.material.Contains("_skrt")){
+                    let skin=p.scene.pose.meshes.Get(rig.Geometry(p.scene.pose,part.geometry));
+                    var j:int32=0;
+                    while(j<part.points.Len()){
+                        point.Transform(part,skin,p.scene.pose.matrices,j,w,1.0,false,0.0);
+                        Assert(point.y>0.84);j+=1;
+                    }
+                    rejected+=1;
+                }
+                i+=1;
+            }
+        }
+        tick+=1;
+    }
+    Assert(rejected>0);
+    Io.Println("tested={tested} planeRejected={rejected} falseRejections=0");
+}

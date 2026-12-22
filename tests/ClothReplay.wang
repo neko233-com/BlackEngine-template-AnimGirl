@@ -1,0 +1,29 @@
+import "../src/Cloth.wang" as cloth;
+@Version("1")
+
+fn main() {
+    let w = cloth.New();
+    var trace:int64 = 17;
+    var peak:float64 = 0.0;
+    while (w.tick < 600) {
+        cloth.Step(w, 1);
+        Assert(cloth.ClearOfLegs(w));
+        Assert(cloth.WithinStrain(w, 70));
+        var i:int32 = 0;
+        while (i<16) {
+            let x = cloth.OffsetX(w,i,1.0);
+            let y = cloth.OffsetY(w,i,1.0);
+            let z = cloth.OffsetZ(w,i,1.0);
+            peak = Math.Max(peak,x*x+y*y+z*z);
+            i+=1;
+        }
+        trace = (trace*257 + cloth.Hash(w)) % 2147483647;
+        if (w.tick%120 == 0) {
+            Io.Println("tick="+ToString(w.tick)+" hash="+ToString(cloth.Hash(w))+" trace="+ToString(trace));
+        }
+    }
+    Io.Println("peak_mm="+ToString(Math.Sqrt(peak)*1000.0));
+    Assert(peak > 0.010*0.010 && peak < 0.070*0.070);
+    AssertEq(cloth.Hash(w),1192842730);
+    AssertEq(trace,1037702700);
+}

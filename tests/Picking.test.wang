@@ -1,0 +1,66 @@
+import "../src/Picking.wang" as picking;
+import "../src/Model.wang" as model;
+import "../src/Camera.wang" as cam;
+import "../src/Cloth.wang" as cloth;
+import "../../BlackEngine/packages/asset-library/src/FbxMesh.wang" as mesh;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+@Version("1")
+
+fn Scene()->model.Scene {
+    let r=rig.Procedural();
+    Assert(r.Joint("base",-1,-6.23,-2.129717755,6.49));
+    let s=new model.Scene{parts:List.New(),triangles:2,pose:r};
+    var part:int32=0;
+    while(part<2){
+        let id=part as int64;
+        let sk=new rig.Mesh{geometry:id,joints:List.New(),weights:List.New()};
+        var name="Hair_F";
+        if(part==1){ name="Face001_FB_Skin"; }
+        let p=new mesh.Part{geometry:id,material:name,texture:"",points:List.New(),positions:List.New(),normals:List.New(),uv:List.New()};
+        var j:int32=0;
+        while(j<3){
+            var x=0.0; var y=0.2;
+            if(j==0){ x= -0.2; y= -0.2; }
+            if(j==1){ x=0.2; y= -0.2; }
+            let z=0.2*(part as float64);
+            p.positions.Push((x*Math.Cos(0.45)+z*Math.Sin(0.45))/0.0094);
+            p.positions.Push(y/0.0094);
+            p.positions.Push((z*Math.Cos(0.45)-x*Math.Sin(0.45))/0.0094);
+            p.points.Push(j);
+            sk.weights.Push(1.0); sk.weights.Push(0.0); sk.weights.Push(0.0); sk.weights.Push(0.0);
+            sk.joints.Push(0); sk.joints.Push(0); sk.joints.Push(0); sk.joints.Push(0);
+            j+=1;
+        }
+        s.parts.Push(p); r.meshes.Push(sk);
+        part+=1;
+    }
+    return s;
+}
+
+@Test
+fn nearest_and_miss(){
+    let s=Scene();
+    let c=cam.New();
+    c.focus=0.0; c.yaw=0.0; c.pitch=0.0; c.radius=2.0;
+    let w=cloth.New();
+    let q=picking.New();
+    let hit=q.Cast(s,c,w,1.0,101,101,50,50,0.0);
+    Assert(hit.zone=="face" && hit.part==1 && hit.triangle==0);
+    Assert(Math.Abs(hit.z-0.2)<0.00001 && Math.Abs(hit.distance-1.8)<0.00001);
+    Assert(q.Cast(s,c,w,1.0,101,101,0,0,0.0).zone=="");
+    Assert(q.Cast(s,c,w,1.0,101,101,50,50,0.6).zone=="");
+    Assert(q.Cast(s,c,w,1.0,101,101,-1,1,0.0).zone=="");
+    c.yaw=Math.Pi();
+    Assert(q.Cast(s,c,w,1.0,101,101,50,50,0.0).zone=="hair");
+}
+
+@Test
+fn lean_anchor(){
+    let p=picking.Point();
+    p.x=0.7; p.y=1.56; p.z=0.0;
+    p.Lean(0.18);
+    Assert(Math.Abs(p.y-(1.06+0.5*Math.Cos(0.18)))<0.000001);
+    Assert(Math.Abs(p.z-0.5*Math.Sin(0.18))<0.000001 && p.x==0.7);
+    p.y=1.0; p.z=0.1; p.Lean(0.18);
+    Assert(p.y==1.0 && p.z==0.1);
+}

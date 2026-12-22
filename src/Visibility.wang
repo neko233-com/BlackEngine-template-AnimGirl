@@ -1,0 +1,51 @@
+// Collect a conservative union across all poses submitted in this draw.
+// The water reflection fragment rejects everything above 0.84 m. Margins
+// include shader precision. Nonlinear cloth and leaning bypass rejection.
+import "../../BlackEngine/src/render/SkinPlane.wang" as plane;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+import "Model.wang" as model;
+@Version("1")
+
+pub class Reflections {
+    bounds:List<plane.Bounds>; draw:List<bool>;
+
+    pub fn Reset(){
+        var i:int32=0;
+        while(i<self.draw.Len()){self.draw.Set(i,false);i+=1;}
+    }
+
+    pub fn Include(m:List<float64>){
+        var i:int32=0;
+        while(i<self.bounds.Len()){
+            if(!self.draw.Get(i) && !self.bounds.Get(i).Above(m,0.0,1.0,0.0,0.846/0.0094-2.129717755)){
+                self.draw.Set(i,true);
+            }
+            i+=1;
+        }
+    }
+}
+
+pub fn Build(scene:model.Scene)->Reflections{
+    let r=new Reflections{bounds:List.New(),draw:List.New()};
+    var i:int32=0;
+    while(i<scene.parts.Len()){
+        let p=scene.parts.Get(i);
+        let weights=scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry));
+        let b=plane.New();
+        let seen=Bytes.New(weights.joints.Len()/4);
+        var j:int32=0;
+        while(j<p.points.Len()){
+            let q=p.points.Get(j);let v=j*3;
+            j+=1;
+            if(seen[q]!=0){continue;}
+            seen[q]=1;
+            var k=q*4;
+            while(k<q*4+4 && weights.weights.Get(k)>0.0){
+                b.Add(weights.joints.Get(k),p.positions.Get(v),p.positions.Get(v+1),p.positions.Get(v+2));
+                k+=1;
+            }
+        }
+        r.bounds.Push(b);r.draw.Push(true);i+=1;
+    }
+    return r;
+}

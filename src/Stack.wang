@@ -1,0 +1,65 @@
+// All world draws share the current Studio camera and its color/depth FBO.
+// The UI cameras composite on the resolved display, outside the grading pass.
+import "../../BlackEngine/src/render/NativeCameraStack.wang" as native;
+import "Studio.wang" as studio;
+@Version("1")
+
+pub class Layers {
+    mask:int64; plan:native.NativeStack; phase:int32;
+
+    pub fn Prepare(spray:bool,dialogue:bool,hud:bool)->string {
+        if(self.phase!=0){return "camera stack still active";}
+        if(self.mask<1 || self.mask>15){return "unknown camera layers";}
+        var visible=self.mask;
+        if(!spray && visible/2%2!=0){visible-=2;}
+        if(!dialogue && visible/4%2!=0){visible-=4;}
+        if(!hud && visible/8%2!=0){visible-=8;}
+        let err=self.plan.Plan(visible);
+        if(err!=""){return err;}
+        if(!self.plan.Next(1) || self.plan.target!="scene" || self.plan.clear!="skybox"){
+            return "camera stack requires a skybox base";
+        }
+        self.phase=1;
+        return "";
+    }
+    pub fn Begin(pass:studio.Pass,spray:bool,dialogue:bool,hud:bool){
+        let error=self.Prepare(spray,dialogue,hud);
+        if(error!=""){Panic(error);}
+        pass.Begin();
+    }
+    pub fn Spray()->bool{
+        Assert(self.phase==1);
+        if(!self.plan.Next(2)){return false;}
+        Assert(self.plan.target=="scene" && self.plan.clear=="none");
+        return true;
+    }
+    pub fn Resolved(){
+        Assert(self.phase==1 && self.plan.remaining%4==0);
+        self.phase=2;
+    }
+    pub fn Resolve(pass:studio.Pass,post:bool){
+        self.Resolved();
+        pass.Resolve(post);
+    }
+    fn Overlay(layer:int64)->bool{
+        Assert(self.phase==2);
+        if(!self.plan.Next(layer)){return false;}
+        Assert(self.plan.target=="screen" && self.plan.clear=="none");
+        return true;
+    }
+    pub fn Dialogue()->bool{return self.Overlay(4);}
+    pub fn Hud()->bool{return self.Overlay(8);}
+    pub fn End(){
+        Assert(self.phase==2 && self.plan.Done());
+        self.phase=0;
+    }
+}
+
+pub fn New()->Layers {
+    let plan=native.NativeStackNew();
+    Assert(plan.Add(1,0,"scene","skybox")=="");
+    Assert(plan.Add(2,10,"inherit","none")=="");
+    Assert(plan.Add(4,20,"screen","none")=="");
+    Assert(plan.Add(8,30,"screen","none")=="");
+    return new Layers{mask:15,plan:plan,phase:0};
+}

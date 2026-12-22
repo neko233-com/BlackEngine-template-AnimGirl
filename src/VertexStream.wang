@@ -1,0 +1,61 @@
+// The upload and the headless indexing proof share this exact layout.
+import "../../BlackEngine/packages/asset-library/src/FbxMesh.wang" as mesh;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+import "Cloth.wang" as cloth;
+import "Picking.wang" as pick;
+import "Surface.wang" as water;
+@Version("1")
+
+pub fn Material(name:string)->int32 {
+    let m=name.ToLower();
+    if(m.Contains("_skrt")){return 4;}
+    if(m.Contains("eye") || m.Contains("mouth") || m.Contains("skinhi") || m.Contains("mayu")){return 5;}
+    if(m.StartsWith("face") && m.Contains("skin")){return 6;}
+    if(m.Contains("stkg")){return 7;}
+    if(m.Contains("skin")){return 1;}
+    if(m.StartsWith("hair")){return 2;}
+    if(m.Contains("soubi") || m.Contains("headset") || m.Contains("shoe")){return 3;}
+    return 0;
+}
+
+fn Float(p:ptr,v:float64) { Ptr.StoreI32(p,Math.Float32ToBits(v as float32) as int64); }
+
+pub fn Write(data:ptr,start:int64,kind:int32,p:mesh.Part,skin:rig.Mesh,visibility:bytes,
+             vertex:pick.Vertex,rest:cloth.World,matrices:List<float64>) {
+    Assert(start>=0 && start<=visibility.Len()/2-p.points.Len() && !Ptr.IsNull(data));
+    var j:int32=0;
+    while(j<p.points.Len()){
+        let out=Ptr.Add(data,(start+(j as int64))*88);
+        let k0=((start as int32)+j)*2;
+        Float(Ptr.Add(out,72),(visibility[k0] as float64)/255.0);
+        Float(Ptr.Add(out,76),(visibility[k0+1] as float64)/255.0);
+        Ptr.StoreI64(Ptr.Add(out,32),0);Ptr.StoreI64(Ptr.Add(out,80),0);
+        if(kind==7){
+            // Material coordinates carried with the fabric through skinning.
+            vertex.Transform(p,skin,matrices,j,rest,1.0,false,0.0);
+            let left=vertex.z>0.0;
+            var ax:int64=83000;var az:int64= -169000;var side= -1.0;
+            if(left){ax=234000;az=129000;side=1.0;}
+            let h=vertex.y*1000000.0;
+            let x0=water.AxisX(left,h as int64,ax,0);
+            let z0=water.AxisZ(left,h as int64,az,0);
+            Float(Ptr.Add(out,32),vertex.x-(x0 as float64)*0.000001);
+            Float(Ptr.Add(out,36),vertex.z-(z0 as float64)*0.000001);
+            Float(Ptr.Add(out,80),vertex.y);Float(Ptr.Add(out,84),side);
+        }
+        let base=p.points.Get(j)*4;
+        var k:int32=0;
+        while(k<4){
+            let d=(k as int64)*4;
+            if(k<3){
+                Float(Ptr.Add(out,d),p.positions.Get(j*3+k));
+                Float(Ptr.Add(out,12+d),p.normals.Get(j*3+k));
+            }
+            if(k<2){Float(Ptr.Add(out,24+d),p.uv.Get(j*2+k));}
+            Float(Ptr.Add(out,40+d),skin.joints.Get(base+k) as float64);
+            Float(Ptr.Add(out,56+d),skin.weights.Get(base+k));
+            k+=1;
+        }
+        j+=1;
+    }
+}

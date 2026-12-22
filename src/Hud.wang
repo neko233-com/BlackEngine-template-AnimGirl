@@ -1,0 +1,568 @@
+// Layout and input use logical points. Coverage, pixel alignment and
+// raster density are handled separately in the backing-pixel pass.
+import os;
+import gui;
+import "../../BlackEngine/examples/ChronoArena/src/OrbitType.wang" as typography;
+import "../../BlackEngine/src/render/DrawBatches.wang" as batches;
+import "../../BlackEngine/src/graphics/DesktopGL.wang" as gl;
+@Version("1")
+
+pub class Button {x:int64;y:int64;key:string;cap:string;}
+
+pub fn Compact(w:int64,h:int64)->bool {return w<920 && h>=440;}
+pub fn Scale(w:int64,h:int64)->float64 {
+    let width=w as float64;let height=h as float64;
+    let preferred=Math.Max(0.80,Math.Min(width/1920.0,height/1080.0));
+    var limit=Math.Min(width/1260.0,height/530.0);
+    if(Compact(w,h)){limit=Math.Min(width/862.0,height/620.0);}
+    return Math.Min(preferred,limit);
+}
+
+fn Center(size:int64,design:float64,at:int64,scale:float64)->int64 {
+    let pos=at as float64;
+    var point=pos*scale;
+    if(pos>design*0.5){point=(size as float64)-(design-pos)*scale;}
+    let rounded=point+0.5;
+    return rounded as int64;
+}
+fn ButtonAt(i:int64,key:string,cap:string)->Button {
+    var left:int64=36;
+    if(i>=6){left=1406;}
+    return new Button{x:left+i%3*162,y:916+i%6/3*70,key:key,cap:cap};
+}
+
+pub class Layout {
+    language:int32; buttons:List<Button>; folded:bool;
+    compact:bool; lowerQuality:bool;
+    fps:string; submit:string; draws:string;
+    frames:int64; elapsed:int64; submitted:int64;
+
+    fn Text(cn:string,tw:string,en:string)->string {
+        if(self.language==1){return cn;}
+        if(self.language==2){return tw;}
+        return en;
+    }
+    pub fn Name(key:string)->string {
+        if(key=="q"){return self.Text("招手","招手","Wave");}
+        if(key=="e"){return self.Text("敬礼","敬禮","Salute");}
+        if(key=="b"){return self.Text("鞠躬","鞠躬","Bow");}
+        if(key=="n"){return self.Text("点头","點頭","Nod");}
+        if(key=="v"){return self.Text("邀请","邀請","Invite");}
+        if(key=="x"){return self.Text("停止","停止","Stop");}
+        if(key=="1"){return self.Text("全身","全身","Full");}
+        if(key=="2"){return self.Text("特写","特寫","Portrait");}
+        if(key=="l"){return self.Text("灯光","燈光","Light");}
+        if(key=="f"){return self.Text("快走","快走","Brisk");}
+        if(key=="t"){return self.Text("近景","近景","Story");}
+        if(key==" "){return self.Text("暂停","暫停","Pause");}
+        if(key=="resume"){return self.Text("继续","繼續","Resume");}
+        if(key=="walk"){return self.Text("行走","行走","Walk");}
+        return self.Text("待机","待機","Idle");
+    }
+    fn Arrange(width:int64,height:int64){
+        // Keep the central camera unobstructed even when the performance
+        // panel is collapsed. The selector never moves on a fold click.
+        self.lowerQuality=(width as float64)<1700.0*Scale(width,height);
+        let narrow=Compact(width,height);
+        if(self.compact==narrow){return;}
+        self.compact=narrow;
+        var cols:int64=3;
+        if(narrow){cols=2;}
+        var i:int32=0;
+        while(i<self.buttons.Len()){
+            let b=self.buttons.Get(i);
+            let index=i as int64;
+            var left:int64=36;
+            if(i>=6){left=1892-cols*162;}
+            b.x=left+index%6%cols*162;
+            b.y=1056-(6/cols-index%6/cols)*70;
+            i+=1;
+        }
+    }
+
+    fn QualityX()->int64 {
+        if(self.lowerQuality){return 1630;}
+        return 1234;
+    }
+    fn QualityY()->int64 {
+        if(self.lowerQuality){return 110;}
+        return 30;
+    }
+
+    pub fn ButtonX(width:int64,height:int64,i:int32)->int64 {
+        self.Arrange(width,height);
+        var x:int64=1856;
+        Assert(i>=0 && i<16);
+        if(i<12){x=self.buttons.Get(i).x+77;}
+        if(i>12){x=self.QualityX()+100+((i-13) as int64)*60;}
+        return Center(width,1920.0,x,Scale(width,height));
+    }
+    pub fn ButtonY(width:int64,height:int64,i:int32)->int64 {
+        self.Arrange(width,height);
+        var y:int64=66;
+        Assert(i>=0 && i<16);
+        if(i<12){y=self.buttons.Get(i).y+30;}
+        if(i>12){y=self.QualityY()+36;}
+        return Center(height,1080.0,y,Scale(width,height));
+    }
+
+    fn Pick(width:int64,height:int64,mx:int64,my:int64)->string {
+        self.Arrange(width,height);
+        if(width<=0 || height<=0 || mx<0 || my<0 || mx>=width || my>=height){return "";}
+        let scale=Scale(width,height);
+        var x=(mx as float64)/scale;
+        var y=(my as float64)/scale;
+        if(mx>width/2){x=1920.0-((width-mx) as float64)/scale;}
+        if(my>height/2){y=1080.0-((height-my) as float64)/scale;}
+        let qx=x-(self.QualityX() as float64);
+        let qy=y-(self.QualityY() as float64);
+        if(qx>=0.0 && qx<254.0 && qy>=0.0 && qy<72.0){
+            if(qx<70.0 || qx>=250.0 || qy<6.0 || qy>=66.0){return "panel";}
+            if(qx<130.0){return "quality1";}
+            if(qx<190.0){return "quality2";}
+            return "quality3";
+        }
+        if(y>=30.0 && y<102.0){
+            if(x>=36.0 && x<334.0){return "panel";}
+            if(x>=1830.0 && x<1884.0){return "fold";}
+            if(x<1830.0 && (x>=1724.0 || (!self.folded && x>=1520.0))){return "panel";}
+        }
+        var i:int32=0;
+        while(i<self.buttons.Len()){
+            let b=self.buttons.Get(i);
+            let dx=x-(b.x as float64);let dy=y-(b.y as float64);
+            if(dx>=0.0 && dx<154.0 && dy>=0.0 && dy<60.0){return b.key;}
+            i+=1;
+        }
+        return "";
+    }
+
+    pub fn Hit(width:int64,height:int64,mx:int64,my:int64)->string {
+        let key=self.Pick(width,height,mx,my);
+        if(key=="fold"){self.folded=!self.folded;}
+        return key;
+    }
+
+    pub fn Measure(framesUs:int64,submitUs:int64,draws:int32){
+        self.draws=ToString(draws);
+        if(framesUs<=0 || submitUs<0){return;}
+        self.frames+=1;self.elapsed+=framesUs;self.submitted+=submitUs;
+        if(self.fps=="-" || self.elapsed>=300000){
+            self.fps=ToString((1000000*self.frames+self.elapsed/2)/self.elapsed);
+            let tenths=(self.submitted/self.frames+50)/100;
+            self.submit=ToString(tenths/10)+"."+ToString(tenths%10);
+            self.frames=0;self.elapsed=0;self.submitted=0;
+        }
+    }
+}
+
+pub fn Model(language:string)->Layout {
+    let s=language.ToLower().Replace("_","-");
+    var lang:int32=0;
+    if(s=="zh" || s.StartsWith("zh-")){
+        lang=1;
+        if(s.Contains("hant") || s.Contains("-tw") || s.Contains("-hk") || s.Contains("-mo")){lang=2;}
+    }
+    let b:List<Button> = List.New();
+    b.Push(ButtonAt(0,"q","Q"));b.Push(ButtonAt(1,"e","E"));b.Push(ButtonAt(2,"b","B"));
+    b.Push(ButtonAt(3,"n","N"));b.Push(ButtonAt(4,"v","V"));b.Push(ButtonAt(5,"x","X"));
+    b.Push(ButtonAt(6,"1","1"));b.Push(ButtonAt(7,"2","2"));b.Push(ButtonAt(8,"l","L"));
+    b.Push(ButtonAt(9,"f","F"));b.Push(ButtonAt(10,"t","T"));b.Push(ButtonAt(11," ",""));
+    return new Layout{language:lang,buttons:b,folded:false,compact:false,lowerQuality:false,fps:"-",submit:"-",draws:"-",
+        frames:0,elapsed:0,submitted:0};
+}
+
+fn Shader()->gui.MeshShader {
+    let vs="#version 120\n"+r#"
+uniform vec4 view, backing;
+varying vec4 tile,detail;
+varying vec2 atlas;
+varying vec2 uv;
+void main(){
+    uv=gl_Vertex.xy;
+    atlas=gl_Vertex.zw;
+    tile=gl_MultiTexCoord0;detail=gl_MultiTexCoord1;
+    vec2 p=tile.xy+(tile.zw*uv);
+    vec2 pos=p*view.z+step(vec2(960.,540.),tile.xy)*(view.xy-view.z*vec2(1920.,1080.));
+    vec2 pixel=floor(pos*backing.xy/view.xy+.5);
+    gl_Position=vec4(pixel/backing.xy*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
+}
+"#;
+    let fs="#version 120\n"+r#"
+uniform vec4 view, backing;
+varying vec4 tile,detail;
+varying vec2 atlas;
+uniform sampler2D labelMap;
+varying vec2 uv;
+float rounded(vec2 p,vec2 b,float r){
+    vec2 q=abs(p)-b+r;
+    return length(max(q,0.))+min(max(q.x,q.y),0.)-r;
+}
+float ink(float d){
+    float aa=.73/(view.z*backing.z);
+    return 1.-smoothstep(-aa,aa,d);
+}
+void main(){
+    vec2 b=.5*tile.zw;
+    vec2 p=(uv-.5)*tile.zw;
+    vec3 white=vec3(.977,.997,1.);
+    vec3 cyan=vec3(.398,.942,1.);
+    vec3 navy=vec3(.025,.093,.176);
+    if(detail.x==1.){
+        vec3 color=white;
+        if(detail.y==1.)color=cyan;
+        if(detail.y==2.)color=vec3(.685,.841,.926);
+        if(detail.y==3.)color=navy;
+        vec4 glyph=texture2D(labelMap,atlas);
+        gl_FragColor=vec4(color,view.w>1.5?glyph.a:glyph.r);
+        return;
+    }
+    if(detail.x==2.){
+        // Direction chevron on the telemetry capsule.
+        float signX=detail.y>.5?-1.:1.;
+        float d=abs(p.x*signX+abs(p.y)-4.)-1.65;
+        gl_FragColor=vec4(white,ink(max(d,abs(p.y)-8.)));
+        return;
+    }
+    if(detail.x==3.){
+        // Split rhombus emblem and a cut-through wave.
+        vec2 q=abs(p);
+        float rim=abs(q.x+q.y-17.)-2.;
+        float wave=abs(p.y+sin(p.x*.19)*3.)-1.75;
+        float d=min(rim,max(q.x-17.,wave));
+        gl_FragColor=vec4(mix(white,cyan,uv.y),ink(d));
+        return;
+    }
+    float d=rounded(p,b-1.,detail.z);
+    if(detail.x==4.){
+        vec3 bg=detail.y>.5?navy:cyan;
+        float symbol=max(abs(abs(p.x)-8.)-1.,abs(p.y)-3.5);
+        symbol=min(symbol,max(abs(p.x)-9.,abs(p.y-3.)-1.));
+        gl_FragColor=vec4(bg,ink(symbol));
+        return;
+    }
+    if(detail.x==5.){
+        gl_FragColor=vec4(mix(white,cyan,.58),ink(d)*.34);
+        return;
+    }
+    vec3 body=mix(vec3(.054,.159,.274),navy,uv.y);
+    body+=.032*(1.-uv.x);
+    if(detail.y==1.)body+=vec3(.031,.124,.144);
+    if(detail.y==2.)body=mix(vec3(.701,.982,1.),vec3(.303,.894,.998),uv.y);
+    if(detail.y==3.)body=vec3(.128,.305,.409);
+    float edge=ink(d)-ink(d+1.);
+    body=mix(body,cyan,edge*.55);
+    gl_FragColor=vec4(body,ink(d)*(detail.y>1.5?.982:.90));
+}
+"#;
+    let shader=gui.mesh_shader(vs,fs);
+    if(shader.error!=""){Panic("Studio HUD "+shader.error);}
+    return shader;
+}
+
+class Item {
+    x:float64;y:float64;w:float64;h:float64;kind:float64;style:float64;radius:float64;
+    glyph:string;width:int64;stored:string;storedWidth:int64;origin:Slot;
+}
+
+fn Glyph(v:gui.Ui,word:string,width:int64)->int64 {
+    var pass:int32=0;
+    while(pass<2){
+        var i:int32=0;
+        while(i<v.labels.Len()){
+            let item=v.labels.Get(i);
+            if(item.fg==0xffffff && item.bg==0 && item.image.w==width && item.text==word){
+                return item.image.id;
+            }
+            i+=1;
+        }
+        if(pass==0){gui.label(v,0,-48,width,word,0xffffff,0);}
+        pass+=1;
+    }
+    Panic("Missing HUD glyph texture");
+    return 0;
+}
+
+// Rasterize from the active AppKit face at twice the nominal font size.
+// OrbitType uploads straight-alpha CoreText coverage and releases the CPU
+// surface. Only the containing texture belongs to this caller.
+pub fn RetinaLabel(v:gui.Ui,word:string,width:int64)->int64 {
+    Assert(os.platform()=="macos" && width>0);
+    if(Ptr.IsNull(v.host.font)){gui.label(v,0,-48,24,"A",0xffffff,0);}
+    let sheet=typography.New(v.host.font,2,1);
+    if(width>128){
+        // Keep OrbitType's scaled attributes. A speech line needs a wider
+        // backing store than its default compact 128-point HUD rows.
+        let lib="/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
+        Ptr.CallVoid(Ptr.Resolve(lib,"CGContextRelease"),sheet.context);
+        Ptr.Free(sheet.bits);
+        sheet.width=width*2;
+        sheet.bits=Ptr.Alloc(sheet.width*sheet.height*4);
+        Assert(!Ptr.IsNull(sheet.bits));
+        let cs=Ptr.CallPtr(Ptr.Resolve(lib,"CGColorSpaceCreateDeviceRGB"));
+        sheet.context=Ptr.CallPtr(Ptr.Resolve(lib,"CGBitmapContextCreate"),sheet.bits,
+            sheet.width,sheet.height,8,sheet.width*4,cs,1);
+        Ptr.CallVoid(Ptr.Resolve(lib,"CGColorSpaceRelease"),cs);
+        Assert(!Ptr.IsNull(sheet.context));
+        Ptr.CallVoid(Ptr.Resolve(lib,"CGContextClearRect"),sheet.context,
+            0.0,0.0,sheet.width as float64,sheet.height as float64);
+    }
+    sheet.Paint(0,word,0xffffff);
+    return sheet.Upload();
+}
+
+pub class Panel {
+    model:Layout;shader:gui.MeshShader;blank:gui.Texture;
+    items:List<Item>;count:int32;
+    push:ptr;pop:ptr;disable:ptr;enable:ptr;blend:ptr;bind:ptr;
+    atlas:int64;target:int64;cell:ptr;vertices:ptr;plan:batches.Plan;
+    fbo:ptr;attach:ptr;copy:ptr;status:ptr;client:ptr;select:ptr;pointer:ptr;coords:ptr;draw:ptr;
+    dirty:bool;lastAction:string;lastPaused:bool;lastHover:string;
+    lastFast:bool;lastFold:bool;lastFps:string;lastMs:string;lastDraw:string;
+    density:int64;lastCompact:bool;lastFont:ptr;
+    lastQuality:int32;lastLower:bool;
+
+    pub fn ButtonX(width:int64,height:int64,i:int32)->int64 {
+        return self.model.ButtonX(width,height,i);
+    }
+    pub fn ButtonY(width:int64,height:int64,i:int32)->int64 {
+        return self.model.ButtonY(width,height,i);
+    }
+
+    pub fn Hit(width:int64,height:int64,mx:int64,my:int64)->string {
+        return self.model.Hit(width,height,mx,my);
+    }
+
+    fn Tile(x:int64,y:int64,w:int64,h:int64,kind:float64,style:float64,radius:float64){
+        let a=self.items.Get(self.count);self.count+=1;
+        a.x=x as float64;a.y=y as float64;a.w=w as float64;a.h=h as float64;
+        a.kind=kind;a.style=style;a.radius=radius;a.glyph="";a.width=0;
+    }
+
+    fn Text(x:int64,y:int64,w:int64,s:string,size:float64,tint:float64){
+        let a=self.items.Get(self.count);self.count+=1;
+        a.x=x as float64;a.y=(y as float64)-12.0*size;
+        a.w=(w as float64)*size;a.h=24.0*size;
+        a.kind=1.0;a.style=tint;a.radius=0.0;a.glyph=s;a.width=w;
+    }
+
+    fn Metric(x:int64,title:string,value:string){
+        self.Text(x,49,96,title,0.87,2.0);
+        self.Text(x-2,78,78,value,1.37,1.0);
+    }
+
+    fn Quality(quality:int32,hover:string){
+        let x=self.model.QualityX();let y=self.model.QualityY();
+        self.Tile(x,y,254,72,0.0,0.0,18.0);
+        self.Text(x+10,y+36,54,self.model.Text("画质","畫質","Scale"),1.06,2.0);
+        self.Tile(x+63,y+19,4,34,5.0,0.0,0.9);
+        var i:int32=1;
+        while(i<=3){
+            let left=x+70+((i-1) as int64)*60;
+            var tint=0.0;
+            if(quality==i){
+                self.Tile(left+1,y+9,58,54,0.0,2.0,13.0);
+                tint=3.0;
+            }else if(hover=="quality"+ToString(i)){
+                self.Tile(left+1,y+9,58,54,0.0,1.0,13.0);
+            }
+            self.Text(left+14,y+36,36,ToString(i)+"×",1.24,tint);
+            i+=1;
+        }
+    }
+
+    fn Build(action:string,fast:bool,paused:bool,hover:string,quality:int32){
+        self.count=0;
+        let m=self.model;
+        self.Tile(36,30,298,72,0.0,0.0,18.0);
+        self.Tile(51,43,46,46,3.0,0.0,0.0);
+        self.Text(101,66,78,"AK-74M",1.54,0.0);
+        self.Tile(219,49,4,34,5.0,0.0,0.9);
+        var current=action;
+        if(fast && action=="walk"){current="f";}
+        if(paused){current=" ";}
+        self.Text(232,66,79,m.Name(current),1.15,1.0);
+
+        var fold=0.0;
+        if(m.folded){
+            fold=1.0;
+            self.Tile(1724,30,160,72,0.0,0.0,18.0);
+            self.Metric(1743,"FPS",m.fps);
+        }else{
+            self.Tile(1520,30,364,72,0.0,0.0,18.0);
+            self.Metric(1540,"FPS",m.fps);
+            self.Metric(1630,m.Text("提交 ms","提交 ms","Submit ms"),m.submit);
+            self.Metric(1742,m.Text("绘制","繪製","DRAW"),m.draws);
+        }
+        self.Tile(1827,49,4,34,5.0,0.0,0.9);
+        self.Tile(1837,45,38,42,2.0,fold,0.0);
+
+        var i:int32=0;
+        while(i<m.buttons.Len()){
+            let b=m.buttons.Get(i);
+            let active=(action==b.key && b.key!="x") || (b.key=="f" && fast) ||
+                       (b.key==" " && paused);
+            var style=0.0;var accent=1.0;var text=0.0;var badge=3.0;
+            if(hover==b.key){style=1.0;}
+            if(active){style=2.0;accent=0.0;text=3.0;badge=0.0;}
+            self.Tile(b.x,b.y,154,60,0.0,style,15.0);
+            self.Tile(b.x+12,b.y+11,38,38,0.0,badge,9.0);
+            if(b.key==" "){
+                self.Tile(b.x+12,b.y+11,38,38,4.0,0.0,0.0);
+            }else{
+                self.Text(b.x+20,b.y+30,26,b.cap,1.19,accent);
+            }
+            var key=b.key;
+            if(key==" " && paused){key="resume";}
+            self.Text(b.x+56,b.y+30,80,m.Name(key),1.15,text);
+            i+=1;
+        }
+        // Appended after the controls so a selection or hover change never
+        // invalidates the glyph slots for the twelve existing buttons.
+        self.Quality(quality,hover);
+    }
+
+    fn Pack(v:gui.Ui){
+        self.plan.Reset();
+        var i:int32=0;
+        while(i<self.count){
+            let a=self.items.Get(i);
+            let x=a.origin.x;let y=a.origin.y;
+            if(a.kind==1.0 && (a.stored!=a.glyph || a.storedWidth!=a.width || self.lastFont!=v.host.font)){
+                // One slot per visible item. Copy only changed glyphs and
+                // keep the atlas valid even after GUI glyph-cache eviction.
+                let d=self.density;
+                var texture:int64=0;
+                if(d==2){texture=RetinaLabel(v,a.glyph,a.width);}
+                else{texture=Glyph(v,a.glyph,a.width);}
+                Assert(a.width<=96);
+                Ptr.CallVoid(gl.Proc("glGetIntegerv"),0x8ca6,self.cell);
+                let before=Ptr.LoadI32(self.cell);
+                Ptr.CallVoid(self.fbo,0x8d40,self.target);
+                Ptr.CallVoid(self.attach,0x8d40,0x8ce0,3553,texture,0);
+                if(Ptr.CallI32(self.status,0x8d40)!=0x8cd5){Panic("HUD glyph framebuffer incomplete");}
+                Ptr.CallVoid(self.bind,3553,self.atlas);
+                Ptr.CallVoid(self.copy,3553,0,x*d,y*d,0,0,a.width*d,24*d);
+                Ptr.CallVoid(self.attach,0x8d40,0x8ce0,3553,0,0);
+                Ptr.CallVoid(self.fbo,0x8d40,before);
+                if(d==2){
+                    Ptr.StoreI32(self.cell,texture);
+                    Ptr.CallVoid(gl.Proc("glDeleteTextures"),1,self.cell);
+                }
+                a.stored=a.glyph;a.storedWidth=a.width;
+            }
+            var j:int32=0;
+            while(j<4){
+                let p=Ptr.Add(self.vertices,((i*4+j) as int64)*48);
+                var u=0.0;var t=0.0;
+                if(j==1 || j==2){u=1.0;}
+                if(j>=2){t=1.0;}
+                Put(p,0,u);Put(p,4,t);
+                // Rasterized pixels are sampled at their centres by GL.
+                Put(p,8,((x as float64)+u*(a.width as float64))/256.0);
+                Put(p,12,((y as float64)+t*24.0)/1152.0);
+                Put(p,16,a.x);Put(p,20,a.y);Put(p,24,a.w);Put(p,28,a.h);
+                Put(p,32,a.kind);Put(p,36,a.style);Put(p,40,a.radius);Put(p,44,0.0);
+                j+=1;
+            }
+            Assert(self.plan.PushRange(1,7,(i as int64)*4,4,self.atlas,0,0));
+            i+=1;
+        }
+        Assert(self.plan.used==1);
+    }
+
+    pub fn Draw(v:gui.Ui,action:string,fast:bool,paused:bool,framesUs:int64,submitUs:int64,draws:int32,pixelW:int64,pixelH:int64,quality:int32){
+        if(v.width<1 || v.height<1 || pixelW<1 || pixelH<1){return;}
+        Assert(quality>=1 && quality<=3);
+        let w=v.width as float64;let h=v.height as float64;
+        let scale=Scale(v.width,v.height);
+        self.model.Measure(framesUs,submitUs,draws);
+        let hover=self.model.Pick(v.width,v.height,v.host.x,v.host.y);
+        let m=self.model;
+        if(self.dirty || self.lastCompact!=m.compact || self.lastFont!=v.host.font ||
+           self.lastQuality!=quality || self.lastLower!=m.lowerQuality ||
+           action!=self.lastAction || paused!=self.lastPaused ||
+           hover!=self.lastHover || fast!=self.lastFast || m.folded!=self.lastFold ||
+           m.fps!=self.lastFps || m.submit!=self.lastMs || m.draws!=self.lastDraw){
+            self.Build(action,fast,paused,hover,quality);
+            self.Pack(v);
+            self.lastAction=action;self.lastPaused=paused;self.lastHover=hover;
+            self.lastCompact=m.compact;self.lastFont=v.host.font;
+            self.lastQuality=quality;self.lastLower=m.lowerQuality;
+            self.lastFast=fast;self.lastFold=m.folded;self.lastFps=m.fps;self.lastMs=m.submit;self.lastDraw=m.draws;
+            self.dirty=false;
+        }
+        Ptr.CallVoid(self.push,0x000fffff);
+        Ptr.CallVoid(self.disable,2929);Ptr.CallVoid(self.disable,2884);Ptr.CallVoid(self.disable,3089);
+        Ptr.CallVoid(self.enable,3042);Ptr.CallVoid(self.blend,770,771);
+        gui.begin_shader(self.shader,self.blank);
+        gui.mesh_uniform(self.shader,"view",w,h,scale,self.density as float64);
+        gui.mesh_uniform(self.shader,"backing",pixelW as float64,pixelH as float64,
+            Math.Min((pixelW as float64)/w,(pixelH as float64)/h),0.0);
+        Ptr.CallVoid(self.bind,3553,self.atlas);
+        Ptr.CallVoid(gl.Proc("glBindBuffer"),0x8892,0);
+        Ptr.CallVoid(self.client,32884);
+        Ptr.CallVoid(self.pointer,4,5126,48,self.vertices);
+        Ptr.CallVoid(self.select,0x84c0);Ptr.CallVoid(self.client,32888);
+        Ptr.CallVoid(self.coords,4,5126,48,Ptr.Add(self.vertices,16));
+        Ptr.CallVoid(self.select,0x84c1);Ptr.CallVoid(self.client,32888);
+        Ptr.CallVoid(self.coords,4,5126,48,Ptr.Add(self.vertices,32));
+        Ptr.CallVoid(self.select,0x84c0);
+        let group=self.plan.draws.Get(0);
+        Ptr.CallVoid(self.draw,group.primitive,group.start,group.count);
+        gui.end_shader(self.shader);
+        Ptr.CallVoid(self.pop);
+    }
+
+    pub fn Dispose(){
+        gui.release_shader(self.shader);
+        Ptr.StoreI32(self.cell,self.target);Ptr.CallVoid(Proc("glDeleteFramebuffers"),1,self.cell);
+        Ptr.StoreI32(self.cell,self.atlas);Ptr.CallVoid(gl.Proc("glDeleteTextures"),1,self.cell);
+        Ptr.Free(self.cell);Ptr.Free(self.vertices);
+    }
+}
+
+pub class Slot {x:int64;y:int64;}
+pub fn AtlasOrigin(i:int32)->Slot {
+    Assert(i>=0 && i<72);
+    return new Slot{x:4+((i as int64)%2)*128,y:4+((i as int64)/2)*32};
+}
+
+fn Put(p:ptr,at:int64,x:float64){Ptr.StoreI32(Ptr.Add(p,at),Math.Float32ToBits(x as float32) as int64);}
+fn Proc(name:string)->ptr{
+    let ext=gl.Proc(name+"EXT");
+    if(!Ptr.IsNull(ext)){return ext;}
+    let p=gl.Proc(name);
+    if(Ptr.IsNull(p)){Panic("HUD requires "+name);}
+    return p;
+}
+
+pub fn New(language:string)->Panel {
+    let cell=Ptr.Alloc(4);
+    Ptr.CallVoid(Proc("glGenFramebuffers"),1,cell);
+    let target=Ptr.LoadI32(cell);
+    Ptr.CallVoid(gl.Proc("glGenTextures"),1,cell);
+    let atlas=Ptr.LoadI32(cell);
+    Assert(target>0 && atlas>0);
+    Ptr.CallVoid(gl.Proc("glBindTexture"),3553,atlas);
+    Ptr.CallVoid(gl.Proc("glTexParameteri"),3553,10241,9729);
+    Ptr.CallVoid(gl.Proc("glTexParameteri"),3553,10240,9729);
+    var density:int64=1;
+    if(os.platform()=="macos"){density=2;}
+    Ptr.CallVoid(gl.Proc("glTexImage2D"),3553,0,0x8058,256*density,1152*density,0,6408,5121,Ptr.Null());
+    let items:List<Item> = List.New();
+    for i in 0..72{
+        items.Push(new Item{x:0.0,y:0.0,w:0.0,h:0.0,kind:0.0,style:0.0,radius:0.0,
+            glyph:"",width:0,stored:"",storedWidth:0,origin:AtlasOrigin(i as int32)});
+    }
+    return new Panel{model:Model(language),shader:Shader(),blank:gui.blank(),items:items,count:0,
+        push:gl.Proc("glPushAttrib"),pop:gl.Proc("glPopAttrib"),disable:gl.Proc("glDisable"),
+        enable:gl.Proc("glEnable"),blend:gl.Proc("glBlendFunc"),bind:gl.Proc("glBindTexture"),
+        atlas:atlas,target:target,cell:cell,vertices:Ptr.Alloc(13824),plan:batches.New(72,0,0),
+        fbo:Proc("glBindFramebuffer"),attach:Proc("glFramebufferTexture2D"),status:Proc("glCheckFramebufferStatus"),
+        copy:gl.Proc("glCopyTexSubImage2D"),client:gl.Proc("glEnableClientState"),select:gl.Proc("glClientActiveTexture"),
+        pointer:gl.Proc("glVertexPointer"),coords:gl.Proc("glTexCoordPointer"),draw:gl.Proc("glDrawArrays"),
+        density:density,lastCompact:false,lastFont:Ptr.Null(),lastQuality:0,lastLower:false,
+        dirty:true,lastAction:"",lastPaused:false,lastHover:"",lastFast:false,lastFold:false,
+        lastFps:"",lastMs:"",lastDraw:""};
+}

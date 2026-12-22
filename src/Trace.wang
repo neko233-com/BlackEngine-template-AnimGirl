@@ -1,0 +1,145 @@
+// Parallel rays from every illuminated corner. Bin the continuous ray
+// origins, then test triangles against only the bins they overlap. The bin
+// size affects work, never the barycentric coordinates or hit distance.
+@Version("1")
+
+class Sample {
+    x:float64; y:float64; z:float64;
+    nx:float64; ny:float64; nz:float64;
+    u:float64; v:float64; w:float64;
+    depth:float64; next:int32; cosine:float64;
+    total:float64; blocked:float64; key:float64;
+}
+
+pub class Grid {
+    bins:List<int32>; points:List<Sample>; size:int32;
+
+    pub fn Add(x:float64,y:float64,z:float64,nx:float64,ny:float64,nz:float64){
+        self.points.Push(new Sample{x:x,y:y-0.9,z:z,nx:nx,ny:ny,nz:nz,
+            u:0.0,v:0.0,w:0.0,depth:2.0,next: -1,cosine:0.0,total:0.0,blocked:0.0,key:0.0});
+    }
+
+    pub fn Depth(i:int32)->float64 { return self.points.Get(i).depth; }
+
+    fn Project(dx:float64,dy:float64,dz:float64){
+        let side=Math.Sqrt(dx*dx+dz*dz);
+        Assert(side>0.000001);
+        let ax=dz/side; let az= -dx/side;
+        let bx=dy*az; let by=side; let bz= -dy*ax;
+        let scale=(self.size as float64)/2.5;
+        var i:int32=0;
+        while(i<self.bins.Len()){self.bins.Set(i,-1);i+=1;}
+        i=0;
+        while(i<self.points.Len()){
+            let p=self.points.Get(i);
+            p.u=(p.x*ax+p.z*az+1.25)*scale;
+            p.v=(p.x*bx+p.y*by+p.z*bz+1.25)*scale;
+            p.w=p.x*dx+p.y*dy+p.z*dz;
+            p.cosine=p.nx*dx+p.ny*dy+p.nz*dz;
+            p.depth=2.0;
+            let u=p.u as int32; let v=p.v as int32;
+            Assert(u>=0 && u<self.size && v>=0 && v<self.size);
+            if(p.cosine>0.0){
+                let cell=v*self.size+u;
+                p.next=self.bins.Get(cell);
+                self.bins.Set(cell,i);
+            }
+            i+=1;
+        }
+    }
+
+    pub fn Cast(dx:float64,dy:float64,dz:float64){
+        self.Project(dx,dy,dz);
+        var i:int32=0;
+        while(i<self.points.Len()){
+            let a=self.points.Get(i); let b=self.points.Get(i+1); let c=self.points.Get(i+2);
+            i+=3;
+            let ux=b.u-a.u; let uy=b.v-a.v;
+            let vx=c.u-a.u; let vy=c.v-a.v;
+            let det=ux*vy-uy*vx;
+            if(Math.Abs(det)<0.00000001){continue;}
+            let inv=1.0/det;
+            let left=Math.Min(a.u,Math.Min(b.u,c.u)) as int32;
+            let right=Math.Max(a.u,Math.Max(b.u,c.u)) as int32;
+            var row=Math.Min(a.v,Math.Min(b.v,c.v)) as int32;
+            let top=Math.Max(a.v,Math.Max(b.v,c.v)) as int32;
+            while(row<=top){
+                var col=left;
+                while(col<=right){
+                    var k=self.bins.Get(row*self.size+col);
+                    while(k>=0){
+                        let p=self.points.Get(k);
+                        k=p.next;
+                        let x=p.u-a.u; let y=p.v-a.v;
+                        let s=(x*vy-y*vx)*inv;
+                        if(s<0.0 || s>1.0){continue;}
+                        let t=(y*ux-x*uy)*inv;
+                        if(t<0.0 || s+t>1.0){continue;}
+                        let depth=a.w+s*(b.w-a.w)+t*(c.w-a.w)-p.w;
+                        if(depth>0.0025 && depth<p.depth){p.depth=depth;}
+                    }
+                    col+=1;
+                }
+                row+=1;
+            }
+        }
+    }
+
+    fn Accumulate(key:bool){
+        var i:int32=0;
+        while(i<self.points.Len()){
+            let p=self.points.Get(i);
+            if(p.cosine>0.0){
+                if(key){
+                    if(p.depth<1.8){p.key+=Math.Min(1.0,p.cosine*6.0);}
+                }else{
+                    p.total+=p.cosine;
+                    p.blocked+=p.cosine*Math.Max(0.0,1.0-p.depth/0.18);
+                }
+            }
+            i+=1;
+        }
+    }
+
+    pub fn Bake()->bytes {
+        var n:int32=0;
+        while(n<32){
+            let y=((n as float64)+0.5)/16.0-1.0;
+            let r=Math.Sqrt(1.0-y*y);
+            let phi=(n as float64)*2.39996322972865;
+            self.Cast(r*Math.Cos(phi),y,r*Math.Sin(phi));
+            self.Accumulate(false);
+            n+=1;
+        }
+        n=0;
+        while(n<8){
+            let phi=(n as float64)*2.39996322972865;
+            let r=0.22*Math.Sqrt(((n as float64)+0.5)/8.0);
+            let x= -0.56+r*Math.Cos(phi);
+            let z=0.53+r*Math.Sin(phi);
+            let len=Math.Sqrt(x*x+0.74*0.74+z*z);
+            self.Cast(x/len,0.74/len,z/len);
+            self.Accumulate(true);
+            n+=1;
+        }
+        let out=Bytes.New(self.points.Len()*2);
+        var i:int32=0;
+        while(i<self.points.Len()){
+            let p=self.points.Get(i);
+            let ao=255.0*p.blocked/Math.Max(p.total,0.01);
+            let light=255.0*p.key/8.0;
+            out[i*2]=ao as int32;
+            out[i*2+1]=light as int32;
+            i+=1;
+        }
+        return out;
+    }
+}
+
+pub fn New(size:int32)->Grid {
+    Assert(size>0 && size<=2048);
+    let g=new Grid{bins:List.New(),points:List.New(),size:size};
+    var i:int32=0;
+    while(i<size*size){g.bins.Push(-1);i+=1;}
+    return g;
+}

@@ -1,0 +1,241 @@
+// World-space sky cube and live ocean. The same camera basis drives the
+// character, primary rays, reflected rays and y=0 interaction coordinates.
+import "../../BlackEngine/src/graphics/SkyboxGL.wang" as sky;
+@Version("1")
+
+fn Common()->string {
+    return r#"
+const vec3 sun=vec3(.428,.119,-.896);
+float hash(vec2 p){
+    vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));
+    a+=dot(a,a.yzx+33.33);
+    return fract((a.x+a.y)*a.z);
+}
+float oceanNoise(vec2 p){
+    vec2 i=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
+               mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+}
+float halo(vec2 p){return exp2(-dot(p,p));}
+"#;
+}
+
+pub fn Backdrop()->string {
+    return sky.Source()+Common()+r#"
+uniform vec4 cubeFace;
+float cloudNoise(vec2 p){
+    mat2 r=mat2(1.82,-.91,.91,1.82);
+    float a=.52*oceanNoise(p);
+    p=r*p;
+    a+=.263*oceanNoise(p);
+    p=r*p;
+    a+=.136*oceanNoise(p);
+    p=r*p;
+    a+=.081*oceanNoise(p);
+    return a;
+}
+// Build scalloped thunderheads above a common condensation level.
+// Quantised light and a thin warm rim along the sunward edges keep the
+// clouds graphic at distance and soft on the interior.
+float cumulus(vec2 p){
+    float group=.037+.115*oceanNoise(vec2(p.x*5.8+3.,7.1));
+    float shape= -1.;
+    float section=p.x*18.;
+    float cell=floor(section);
+    for(int i=-1;i<=1;i++){
+        float k=cell+float(i);
+        float h=hash(vec2(k,42.));
+        vec2 q=vec2(section-k-.48,p.y/(group*(.6+.67*h))-.28);
+        shape=max(shape,1.-length(q*vec2(.74,1.26)));
+    }
+    float detail=cloudNoise(p*83.);
+    float base=smoothstep(-.004,.017,p.y+.011*(detail-.5));
+    return min(shape+(detail-.5)*.55,base-.43);
+}
+vec3 islands(vec3 c,vec2 p,float layer){
+    float a=p.x;
+    float shore=sin(7.*a+layer)*.023+.013;
+    float crags=cloudNoise(vec2(12.*a+layer,5.7));
+    float height=shore+.054*(crags-.43);
+    float y=height-p.y;
+    vec3 blue=mix(vec3(.304,.603,.761),vec3(.108,.461,.63),layer*.20);
+    blue+=vec3(.102,.172,.144)*smoothstep(.41,.69,crags);
+    blue+=.14*exp2(-117.*p.y);
+    return mix(c,blue,smoothstep(-.001,.001,y));
+}
+void main(){
+    vec3 d=CubeDirection(cubeFace.x,uv);
+    float el=asin(clamp(d.y,0.,1.));
+    // Fade longitude to a continuous direction field near the wrap and
+    // poles. Downward reflection rays sample the horizon, not negative sky.
+    float az=atan(d.x,-d.z);
+    float fold=max(smoothstep(1.35,2.96,abs(az)),smoothstep(.82,1.52,el));
+    vec2 p=vec2(mix(az,1.6*d.x,fold),el);
+    vec3 ray=normalize(sun);
+    float solar=length(d-ray);
+    vec3 horizon=vec3(.755,.935,1.03);
+    vec3 c=mix(horizon,vec3(.052,.414,.806),1.-exp2(-11.4*el));
+    c=mix(c,vec3(.047,.224,.57),smoothstep(.19,.86,el));
+    vec2 thin=p*vec2(8.,134.);
+    thin.y+=sin(p.x*9.)*.81;
+    c+=vec3(.20,.14,.085)*smoothstep(.50,.75,cloudNoise(thin))*smoothstep(.06,.23,el);
+    c+=vec3(.27,.157,.053)*exp2(-21.*solar*solar);
+
+    // Two cloud banks, with negative space behind the portrait and sun.
+    float liftY=.033+.02*oceanNoise(vec2(p.x*4.4,7.));
+    float farCloud=cloudNoise(p*vec2(17.,42.))-(el-.024)*6.7;
+    c=mix(c,vec3(.89,.936,1.),.78*smoothstep(.34,.46,farCloud));
+    vec2 q=p-vec2(.176,liftY);
+    float opening=.079*halo(vec2(q.x*6.1,0.))+.087*halo(vec2((q.x-.27)*11.,0.));
+    q.y+=opening;
+    float body=cumulus(q);
+    float edge=cumulus(q+vec2(sign(.445-p.x)*.008,.011));
+    float textureShade=cloudNoise(q*vec2(42.,84.));
+    float top=body-edge+.28*(textureShade-.46);
+    float bounce=smoothstep(.0,.011,q.y);
+    vec3 cloud=mix(vec3(.547,.747,.928),vec3(.75,.86,.99),bounce);
+    cloud=mix(cloud,vec3(.956,.984,1.035),smoothstep(-.034,.055,top));
+    cloud+=vec3(.19,.129,.064)*smoothstep(.096,.33,top);
+    float rim=1.-smoothstep(.0,.104,abs(body));
+    cloud+=vec3(.12,.073,.026)*rim;
+    c=mix(c,cloud,smoothstep(-.015,.009,body));
+    c+=vec3(.202,.127,.051)*exp2(-91.*solar*solar);
+    // Distant headlands and blue atmospheric perspective at the horizon.
+    c=islands(c,p,1.2);
+    c=islands(c,p+vec2(.13,.014),4.1);
+    c+=vec3(.15,.16,.132)*exp2(-el*121.);
+    c+=vec3(1.,.75,.43)*(.48*exp2(-620.*solar*solar)+1.04*(1.-smoothstep(.013,.014,solar)));
+    if(cubeFace.w>.5 && cubeFace.w<1.5)c*=vec3(1.24,.94,.79);
+    if(cubeFace.w>1.5)c*=vec3(.73,.84,.98);
+    gl_FragColor=vec4(c,1.);
+}
+"#;
+}
+
+// skyMap is the only cached input. Never cache the moving surface or wakes.
+pub fn Ocean()->string {
+    return Common()+r#"
+uniform samplerCube skyMap;
+uniform sampler2D waveField;
+uniform vec4 eye, aim, side, lift, tide, feet, grid;
+uniform vec4 wakes[8];
+
+vec3 sky(vec3 d){
+    return textureCube(skyMap,d).rgb;
+}
+
+float heightAt(vec2 coord){
+    vec2 pair=texture2D(waveField,coord).rg;
+    return (mix(pair.g,pair.r,grid.x)*255.-128.)*.00025;
+}
+
+vec2 waveNormal(vec2 world){
+    vec2 coord=.5+world*grid.w;
+    if(grid.y<.5 || max(abs(coord.x-.5),abs(coord.y-.5))>=.5)return vec2(0.);
+    vec2 dx=vec2(grid.z,0.);
+    // Central differences of the interpolated fixed-tick height field.
+    return vec2(heightAt(coord-dx)-heightAt(coord+dx),
+                heightAt(coord-dx.yx)-heightAt(coord+dx.yx))*(.5*grid.w/grid.z);
+}
+
+// Surface slope from travelling gravity waves. Shorter crests lose contrast
+// at grazing angles, beyond the pixel footprint of the camera.
+vec2 chop(vec2 p,float t,float fine){
+    vec2 q=p*vec2(.84,1.23);
+    vec4 a=vec4(dot(q,vec2(3.8,10.4)),dot(q,vec2(-7.2,6.9)),
+                dot(q,vec2(.7,27.2)),dot(q,vec2(15.1,-19.2)));
+    vec4 w=sin(a+t*vec4(2.08,-1.65,3.3,-2.96));
+    vec2 slope=vec2(.009,.016)*w.x+vec2(-.012,.01)*w.y;
+    slope+=fine*(vec2(.002,.011)*w.z+vec2(.009,-.006)*w.w);
+    return slope;
+}
+// Each contact is world XZ, age in seconds and intensity. A leading rim
+// throws a bright band and a dark trough; the packet widens as it spreads.
+vec4 ripples(vec2 p,float farFade){
+    vec4 result=vec4(0.);
+    if(tide.y<.5 || farFade==0.)return result;
+    for(int i=0;i<8;i++){
+        vec4 event=wakes[i];
+        float age=event.z;
+        if(event.w>0. && age>=0. && age<2.4){
+            vec2 v=p-event.xy;
+            float r=length(v);
+            float radius=.04+age*(1.02-.13*age);
+            float d=r-radius;
+            float span=.098+age*.057;
+            float power=event.w*farFade*(1.-smoothstep(.05,2.4,age))/(1.+age*.62);
+            float wave=d*6.2831853/span;
+            float band=exp2(-1.2*d*d/(span*span))*(1.-smoothstep(.0,.49*span,d));
+            vec2 normal=v/max(.0001,r);
+            float crest=cos(wave);
+            result.xy+=normal*sin(wave)*power*band*.138;
+            result.z+=power*band*smoothstep(.53,.98,crest);
+            result.w+=power*band*max(0.,-crest);
+        }
+    }
+    return result;
+}
+// Bent rays meet a submerged sand bed. Deformed interference contours
+// stand in for sunlight focused by the short waves above it.
+float foam(vec2 p,float t){
+    float d=length(p);
+    float r=.127+.012*sin(3.8*t+11.*p.x);
+    float ring=1.-smoothstep(.001,.013,abs(d-r));
+    float broken=smoothstep(-.55,.39,sin(49.*p.x+t*3.)+cos(64.*p.y-2.*t));
+    return ring*(.23+.68*broken)-.34*(1.-smoothstep(.04,.14,d));
+}
+float caustic(vec2 p,float t){
+    vec2 q=p*12.;
+    q+=.71*sin(q.yx*1.1+vec2(.8,-.48)*t);
+    vec2 ribbon=sin(q+vec2(-.53,.76)*t)+.51*sin(q.yx*1.72+t*.86);
+    float edge=abs(ribbon.x+ribbon.y*.84);
+    return (1.-smoothstep(.005,.185,edge))*.62+.38*(1.-smoothstep(.04,.62,edge));
+}
+void main(){
+    vec2 ndc=uv*2.-1.;
+    vec3 d=normalize(aim.xyz+side.xyz*ndc.x+lift.xyz*ndc.y);
+    // The water plane used by picking and planar actor reflection is y=0.
+    // Perturb its normal, never the intersection used for contact events.
+    if(d.y>=-.0001 || eye.y<=0.){
+        gl_FragColor=vec4(sky(d),1.);
+        return;
+    }
+    float dist=eye.y/(-d.y);
+    vec3 p=eye.xyz+d*min(190.,dist);
+    float t=tide.x;
+    float fine=1.-smoothstep(4.,16.,dist);
+    float mid=1.-smoothstep(15.,85.,dist);
+    vec4 wake=ripples(p.xz,1.-smoothstep(8.,33.,dist));
+    vec2 slope=chop(p.xz,t,fine)*mid+wake.xy+waveNormal(p.xz);
+    vec3 n=normalize(vec3(slope.x,1.,slope.y));
+    vec3 reflection=reflect(d,n);
+    vec3 transmission=refract(d,n,.75019);
+    vec3 bottom=p+transmission*(.44/max(.01,-transmission.y));
+    float sand=oceanNoise(bottom.xz*1.26+.32);
+    vec3 bed=mix(vec3(.045,.612,.768),vec3(.115,.832,.849),sand);
+    bed+=vec3(.32,.26,.174)*caustic(bottom.xz,t)*fine;
+    bed=mix(vec3(.028,.412,.725),bed,1.-smoothstep(3.,11.,dist));
+    float cosine=clamp(-dot(d,n),0.,1.);
+    float fresnel=.022+.955*pow(1.-cosine,5.);
+    vec3 reflected=sky(reflection);
+    vec3 color=mix(bed,reflected*vec3(.87,.981,1.),fresnel);
+    // Broken sun road and distinct enamel-bright highlights on crests.
+    float alignment=distance(normalize(sun),reflection);
+    float glint=exp2(-640.*alignment*alignment);
+    float flare=exp2(-80.*alignment*alignment);
+    float textureBand=oceanNoise(p.xz*vec2(4.8,33.)+slope*12.+t*.63);
+    float speck=smoothstep(.741,.909,textureBand);
+    float crest=smoothstep(.008,.033,slope.y);
+    color+=vec3(.993,.816,.535)*(glint*.69+flare*(.19+.92*speck));
+    color+=vec3(.79,.964,1.)*mid*(.55*speck+.14*crest*textureBand);
+    color*=1.-.34*min(wake.w,1.);
+    color+=vec3(.86,1.04,1.15)*wake.z*(.76+.54*textureBand);
+    if(dist<9.)color+=vec3(.71,.85,.96)*(tide.z*foam(p.xz-feet.xy,t)+tide.w*foam(p.xz-feet.zw,t+.9));
+    color=mix(color,vec3(.631,.894,.968),smoothstep(33.,166.,dist)*.83);
+    if(aim.w>.5 && aim.w<1.5)color*=vec3(1.11,.98,.92);
+    if(aim.w>1.5)color*=vec3(.83,.89,1.);
+    gl_FragColor=vec4(color,1.);
+}
+"#;
+}

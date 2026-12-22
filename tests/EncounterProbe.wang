@@ -1,0 +1,57 @@
+import "../src/Playback.wang" as playback;
+import "../src/Direction.wang" as cameraMotion;
+import "../src/Cloth.wang" as cloth;
+import "../src/Dialogue.wang" as talk;
+import "../src/Picking.wang" as picking;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+@Version("1")
+
+fn main(){
+    let live=playback.Load("build/art");let s=live.scene;
+    let d=talk.New("zh-CN");
+    let dir=cameraMotion.New();let c=dir.c;
+    let w=cloth.New();
+    let q=picking.New();
+    q.Prepare(s);
+    d.Start();dir.Start();
+    live.actions.Request("v");
+    var tick:int64=0;
+    while(tick<417){
+        live.actions.Tick();
+        let dt=(tick+1)*1000/60-tick*1000/60;
+        let previous=d.cue;
+        d.Advance(dt);dir.Advance(dt,d);
+        if(d.cue!=previous && d.cue==2){live.actions.Request("n");}
+        if(d.cue!=previous && d.cue==3){live.actions.Request("v");}
+        tick+=1;
+    }
+    Assert(d.cue==3);
+    let vp=c.Projection(1920,1080);
+    live.Sample(6.95,1.0);
+    let v=picking.Point();
+    var i:int32=0;
+    while(i<s.parts.Len()){
+        let p=s.parts.Get(i);
+        i+=1;
+        if(!p.material.Contains("gloves")){continue;}
+        let skin=s.pose.meshes.Get(rig.Geometry(s.pose,p.geometry));
+        var j:int32=0;
+        while(j<p.points.Len()){
+            v.Transform(p,skin,s.pose.matrices,j,w,1.0,false,0.0);
+            v.Lean(c.lean);
+            j+=77;
+            let clip=bm.Mat4Point(vp,bm.V3(v.x,v.y,v.z));
+            let px=960.0*(1.0+clip.x/clip.w);let py=540.0*(1.0-clip.y/clip.w);
+            if(px<960.0 || px>1900.0 || py<20.0 || py>1060.0){continue;}
+            let hit=q.Cast(s,c,w,1.0,1920,1080,px as int64,py as int64,0.0);
+            if(hit.zone!="gloves"){continue;}
+            d.Hit(hit.zone,0.0);
+            d.Advance(2400);
+            Assert(d.cue==4 && d.line.Contains("击掌"));
+            Io.Println("timeline_ms=6950 glove=({px},{py}) response={d.line}");
+            return;
+        }
+    }
+    Panic("No reachable glove at the choice cue");
+}

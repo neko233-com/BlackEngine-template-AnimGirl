@@ -1,0 +1,295 @@
+// Click-only, two-sided ray tests against the same skinned triangles as Toon.
+import "Camera.wang" as camera;
+import "Cloth.wang" as cloth;
+import "Model.wang" as model;
+import "../../BlackEngine/packages/asset-library/src/FbxMesh.wang" as mesh;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+@Version("1")
+
+pub class Hit {
+    zone:string;
+    x:float64; y:float64; z:float64;
+    distance:float64; part:int32; triangle:int32;
+}
+
+fn Zone(material:string)->string {
+    let n=material.ToLower();
+    if(n.StartsWith("face") || n.StartsWith("eye")){ return "face"; }
+    if(n.Contains("headset")){ return "headset"; }
+    if(n.StartsWith("hair") || n.Contains("acckami") || n=="材质.001"){ return "hair"; }
+    if(n.Contains("gloves")){ return "gloves"; }
+    if(n.Contains("soubi")){ return "gear"; }
+    if(n.Contains("_skrt")){ return "skirt"; }
+    if(n.Contains("shoe")){ return "boots"; }
+    return "outfit";
+}
+
+pub class Vertex {
+    x:float64; y:float64; z:float64;
+
+    pub fn Lean(angle:float64){
+        if(angle==0.0 || self.y<=1.06){ return; }
+        let t=Math.Min((self.y-1.06)/0.25,1.0);
+        let a=angle*t*t*(3.0-2.0*t);
+        let y=self.y-1.06;
+        let s=Math.Sin(a); let c=Math.Cos(a);
+        self.y=1.06+y*c-self.z*s;
+        self.z=y*s+self.z*c;
+    }
+
+    pub fn Transform(p:mesh.Part,skin:rig.Mesh,m:List<float64>,corner:int32,w:cloth.World,alpha:float64,skirt:bool,offset:float64){
+        let base=p.points.Get(corner)*4;
+        let a=p.positions.Get(corner*3);
+        let b=p.positions.Get(corner*3+1);
+        let d=p.positions.Get(corner*3+2);
+        var px=6.23; var py=2.129717755; var pz= -6.49;
+        var k:int32=0;
+        while(k<4){
+            let weight=skin.weights.Get(base+k);
+            if(weight<=0.0){ break; }
+            let o=skin.joints.Get(base+k)*16;
+            px+=weight*(m.Get(o)*a+m.Get(o+4)*b+m.Get(o+8)*d+m.Get(o+12));
+            py+=weight*(m.Get(o+1)*a+m.Get(o+5)*b+m.Get(o+9)*d+m.Get(o+13));
+            pz+=weight*(m.Get(o+2)*a+m.Get(o+6)*b+m.Get(o+10)*d+m.Get(o+14));
+            k+=1;
+        }
+        self.x=(0.9004471*px-0.4349655*pz)*0.0094;
+        self.y=py*0.0094;
+        self.z=(0.4349655*px+0.9004471*pz)*0.0094;
+        if(skirt && self.y<1.065){
+            let turn=Math.Atan2(self.z,self.x)*0.1591549431;
+            let slot=(turn-Math.Floor(turn))*16.0;
+            let floor=Math.Floor(slot);
+            let i=(floor as int32)%16;
+            let j=(i+1)%16;
+            let t=Math.Min(1.0,(1.065-self.y)/0.265);
+            let right=(slot-floor)*t*t;
+            let left=t*t-right;
+            self.x+=left*cloth.OffsetX(w,i,alpha)+right*cloth.OffsetX(w,j,alpha);
+            self.y+=left*cloth.OffsetY(w,i,alpha)+right*cloth.OffsetY(w,j,alpha);
+            self.z+=left*cloth.OffsetZ(w,i,alpha)+right*cloth.OffsetZ(w,j,alpha);
+        }
+        self.x+=offset;
+    }
+}
+
+pub fn Point()->Vertex { return new Vertex{x:0.0,y:0.0,z:0.0}; }
+
+// Select a consistent lip corner in mesh space. Transform only that one
+// point, so an animated speech bubble follows the current palette.
+pub fn Mouth(scene:model.Scene,c:camera.Camera,w:cloth.World,alpha:float64,offset:float64)->Vertex {
+    return MouthXZ(scene,c,w,alpha,offset,0.0);
+}
+
+pub fn MouthXZ(scene:model.Scene,c:camera.Camera,w:cloth.World,alpha:float64,offset:float64,offsetZ:float64)->Vertex {
+    let v=Point();
+    var i:int32=0;
+    while(i<scene.parts.Len()){
+        let p=scene.parts.Get(i);
+        if(p.material.StartsWith("Face001_FB_Mouth") && p.points.Len()>0){
+            let skin=scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry));
+            var best:int32=0;
+            var j:int32=1;
+            while(j<p.points.Len()){
+                if(p.positions.Get(j*3)>p.positions.Get(best*3)){ best=j; }
+                j+=1;
+            }
+            v.Transform(p,skin,scene.pose.matrices,best,w,alpha,false,offset);
+            v.Lean(c.lean);
+            v.z+=offsetZ;
+            return v;
+        }
+        i+=1;
+    }
+    Panic("Missing mouth anchor in AK-74M rig");
+    return v;
+}
+
+// The posed position of a point is a convex combination of its joint
+// transforms. A joint's bind-space bounds include every point it influences.
+class Box {
+    slot:int32;
+    lx:float64; ly:float64; lz:float64;
+    hx:float64; hy:float64; hz:float64;
+
+    fn Add(x:float64,y:float64,z:float64){
+        self.lx=Math.Min(self.lx,x); self.hx=Math.Max(self.hx,x);
+        self.ly=Math.Min(self.ly,y); self.hy=Math.Max(self.hy,y);
+        self.lz=Math.Min(self.lz,z); self.hz=Math.Max(self.hz,z);
+    }
+}
+
+class Bounds {
+    boxes:List<Box>;
+    id:int64;
+
+    fn Build(p:mesh.Part,skin:rig.Mesh){
+        let slots:Map<int32,int32> = Map.New();
+        let seen:List<bool> = List.New();
+        var j:int32=0;
+        while(j<skin.joints.Len()/4){ seen.Push(false); j+=1; }
+        j=0;
+        while(j<p.points.Len()){
+            let point=p.points.Get(j);
+            if(seen.Get(point)){ j+=1; continue; }
+            seen.Set(point,true);
+            let x=p.positions.Get(j*3); let y=p.positions.Get(j*3+1); let z=p.positions.Get(j*3+2);
+            var k=point*4;
+            while(k<point*4+4 && skin.weights.Get(k)>0.0){
+                let slot=skin.joints.Get(k);
+                if(!slots.Has(slot)){
+                    slots.Set(slot,self.boxes.Len());
+                    self.boxes.Push(new Box{slot:slot,lx:x,ly:y,lz:z,hx:x,hy:y,hz:z});
+                }else{ self.boxes.Get(slots.Get(slot)).Add(x,y,z); }
+                k+=1;
+            }
+            j+=1;
+        }
+    }
+
+    // A separating plane through the pixel ray excludes a whole draw.
+    // The two normals are rotated to face model space once per click.
+    fn Touches(m:List<float64>,n:bm.Vec3,constant:float64)->bool {
+        var positive=false; var negative=false;
+        var j:int32=0;
+        while(j<self.boxes.Len()){
+            let q=self.boxes.Get(j);
+            let at=q.slot*16;
+            let a=n.x*m.Get(at)+n.y*m.Get(at+1)+n.z*m.Get(at+2);
+            let b=n.x*m.Get(at+4)+n.y*m.Get(at+5)+n.z*m.Get(at+6);
+            let d=n.x*m.Get(at+8)+n.y*m.Get(at+9)+n.z*m.Get(at+10);
+            let shift=constant+n.x*m.Get(at+12)+n.y*m.Get(at+13)+n.z*m.Get(at+14);
+            let mid=2.0*shift+a*(q.lx+q.hx)+b*(q.ly+q.hy)+d*(q.lz+q.hz);
+            let radius=Math.Abs(a)*(q.hx-q.lx)+Math.Abs(b)*(q.hy-q.ly)+Math.Abs(d)*(q.hz-q.lz)+0.000001;
+            if(mid+radius>=0.0){ positive=true; }
+            if(mid-radius<=0.0){ negative=true; }
+            if(positive && negative){ return true; }
+            j+=1;
+        }
+        return false;
+    }
+}
+
+fn Local(n:bm.Vec3)->bm.Vec3 {
+    return bm.V3(0.0094*(0.9004471*n.x+0.4349655*n.z),0.0094*n.y,0.0094*(0.9004471*n.z-0.4349655*n.x));
+}
+
+fn Bias(local:bm.Vec3)->float64 {
+    return 6.23*local.x+2.129717755*local.y-6.49*local.z;
+}
+
+pub class Picker {
+    bounds:List<Bounds>; useBounds:bool;
+
+    // Call once after loading a new rig. Motion never invalidates this index.
+    pub fn Prepare(scene:model.Scene){
+        self.bounds.Clear();
+        var i:int32=0;
+        while(i<scene.parts.Len()){
+            let p=scene.parts.Get(i);
+            let bound=new Bounds{id:p.geometry,boxes:List.New()};
+            bound.Build(p,scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry)));
+            self.bounds.Push(bound);
+            i+=1;
+        }
+    }
+
+    // Each control point is skinned at most once per part per click. UV
+    // seams share a position. Reuse the scratch across clicks and characters.
+    stamps:List<int64>; positions:List<float64>; version:int64; point:Vertex;
+
+    pub fn Cast(scene:model.Scene,c:camera.Camera,w:cloth.World,alpha:float64,
+        width:int64,height:int64,mx:int64,my:int64,offset:float64)->Hit {
+        return self.CastXZ(scene,c,w,alpha,width,height,mx,my,offset,0.0);
+    }
+
+    pub fn CastXZ(scene:model.Scene,c:camera.Camera,w:cloth.World,alpha:float64,
+        width:int64,height:int64,mx:int64,my:int64,offset:float64,offsetZ:float64)->Hit {
+        let hit=new Hit{zone:"",x:0.0,y:0.0,z:0.0,distance:0.0,part:-1,triangle:-1};
+        if(mx<0 || my<0 || mx>=width || my>=height){ return hit; }
+        let eye=c.Eye();
+        let vp=c.Projection(width,height);
+        let m=vp.m;
+        let sx=2.0*((mx as float64)+0.5)/(width as float64)-1.0;
+        let sy=1.0-2.0*((my as float64)+0.5)/(height as float64);
+        // The pixel ray is the intersection of two planes in world space:
+        // clip.x - sx*clip.w = 0 and clip.y - sy*clip.w = 0.
+        let a=bm.V3(m.Get(0)-sx*m.Get(3),m.Get(4)-sx*m.Get(7),m.Get(8)-sx*m.Get(11));
+        let b=bm.V3(m.Get(1)-sy*m.Get(3),m.Get(5)-sy*m.Get(7),m.Get(9)-sy*m.Get(11));
+        let dir=bm.V3Norm(bm.V3Cross(b,a));
+        let dx=dir.x; let dy=dir.y; let dz=dir.z;
+        let zRate=m.Get(2)*dx+m.Get(6)*dy+m.Get(10)*dz;
+        let zBase=m.Get(2)*eye.x+m.Get(6)*eye.y+m.Get(10)*eye.z+m.Get(14);
+        let wRate=m.Get(3)*dx+m.Get(7)*dy+m.Get(11)*dz;
+        if(self.bounds.Len()!=scene.parts.Len()){ self.Prepare(scene); }
+        let planeX=Local(a); let planeY=Local(b);
+        let biasX=Bias(planeX)+a.x*offset+a.z*offsetZ-bm.V3Dot(a,eye);
+        let biasY=Bias(planeY)+b.x*offset+b.z*offsetZ-bm.V3Dot(b,eye);
+        let pos=self.positions;
+        var part:int32=0;
+        while(part<scene.parts.Len()){
+            let p=scene.parts.Get(part);
+            let skin=scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry));
+            let skirt=c.cloth && p.material.Contains("_skrt");
+            let bound=self.bounds.Get(part);
+            // Nonlinear deformations can move points outside the joint
+            // hull. Always test those parts directly.
+            if(self.useBounds && c.lean==0.0 && !skirt && p.geometry==bound.id &&
+                (!bound.Touches(scene.pose.matrices,planeY,biasY) || !bound.Touches(scene.pose.matrices,planeX,biasX))){
+                part+=1;
+                continue;
+            }
+            self.version+=1;
+            while(self.stamps.Len()<skin.joints.Len()/4){
+                self.stamps.Push(0); pos.Push(0.0); pos.Push(0.0); pos.Push(0.0);
+            }
+            var j:int32=0;
+            while(j<p.points.Len()){
+                let index=p.points.Get(j);
+                if(self.stamps.Get(index)!=self.version){
+                    self.point.Transform(p,skin,scene.pose.matrices,j,w,alpha,skirt,offset);
+                    self.point.Lean(c.lean);
+                    self.point.z+=offsetZ;
+                    self.stamps.Set(index,self.version);
+                    pos.Set(index*3,self.point.x); pos.Set(index*3+1,self.point.y); pos.Set(index*3+2,self.point.z);
+                }
+                j+=1;
+            }
+            j=0;
+            while(j<p.points.Len()){
+                let ia=p.points.Get(j)*3; let ib=p.points.Get(j+1)*3; let ic=p.points.Get(j+2)*3;
+                j+=3;
+                let ax=pos.Get(ia); let ay=pos.Get(ia+1); let az=pos.Get(ia+2);
+                let ux=pos.Get(ib)-ax; let uy=pos.Get(ib+1)-ay; let uz=pos.Get(ib+2)-az;
+                let vx=pos.Get(ic)-ax; let vy=pos.Get(ic+1)-ay; let vz=pos.Get(ic+2)-az;
+                // Möller–Trumbore. Accept either winding. Reject near-parallel rays.
+                let hx=dy*vz-dz*vy; let hy=dz*vx-dx*vz; let hz=dx*vy-dy*vx;
+                let det=ux*hx+uy*hy+uz*hz;
+                if(Math.Abs(det)<1e-13){ continue; }
+                let tx=eye.x-ax; let ty=eye.y-ay; let tz=eye.z-az;
+                let u=(tx*hx+ty*hy+tz*hz)/det;
+                if(u<0.0 || u>1.0){ continue; }
+                let qx=ty*uz-tz*uy; let qy=tz*ux-tx*uz; let qz=tx*uy-ty*ux;
+                let v=(dx*qx+dy*qy+dz*qz)/det;
+                if(v<0.0 || u+v>1.0){ continue; }
+                let distance=(vx*qx+vy*qy+vz*qz)/det;
+                if(distance<=0.0 || (hit.part>=0 && distance>=hit.distance)){ continue; }
+                if(Math.Abs(zBase+distance*zRate)>distance*wRate){ continue; }
+                hit.part=part; hit.triangle=j/3-1; hit.distance=distance;
+            }
+            part+=1;
+        }
+        if(hit.part>=0){
+            hit.zone=Zone(scene.parts.Get(hit.part).material);
+            hit.x=eye.x+hit.distance*dx;
+            hit.y=eye.y+hit.distance*dy;
+            hit.z=eye.z+hit.distance*dz;
+        }
+        return hit;
+    }
+}
+
+pub fn New()->Picker {
+    return new Picker{useBounds:true,bounds:List.New(),stamps:List.New(),positions:List.New(),version:0,point:Point()};
+}

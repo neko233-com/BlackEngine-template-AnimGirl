@@ -1,0 +1,49 @@
+import "../src/Surface.wang" as water;
+import "../src/Camera.wang" as cam;
+import "../src/Walk.wang" as walk;
+@Version("1")
+fn Replay(chain:bool)->int64{
+    let c=cam.New();c.WaterView();
+    let p=water.Plane(c,1920,1080,1184,970);
+    Assert(p.ok);
+    let x=p.x*1000000.0;let z=p.z*1000000.0;
+    // Keep the 3.84 m footprint. The spray trace uses full particle counts
+    // alongside a compact VM wave grid. The studio uses 96 x 96.
+    let pool=water.NewSized(12,320000);let m=walk.New();
+    var warm:int32=0;
+    while(warm<95){pool.Tick();warm+=1;}
+    pool.Splash(x as int64,z as int64,true);
+    var i:int32=0;var trace:int64=1;
+    while(i<480){
+        if(i==60){m.Key("d");if(chain){m.Key("w");}}
+        if(i==96 && !chain){m.Key("w");}
+        let struck=m.Tick();
+        pool.Legs(m.leftX,m.leftZ,m.rightX,m.rightZ,m.x,m.z);
+        pool.Tick();
+        if(struck){pool.Splash(m.footX,m.footZ,false);}
+        trace=(trace*317+pool.Hash())%2147483647;
+        i+=1;
+        if(chain && i==28){
+            var n:int32=0;
+            while(n<pool.WetCount()){
+                let bead=pool.water.beads.Get(n);
+                let left=bead.target==1;
+                Io.Println("hit side={left} direction={bead.dx},{bead.dz} height={bead.y}");
+                n+=1;
+            }
+        }
+        if(i==16 || i==22 || i==28 || i==36 || i==50 || i==130 || i==480){
+            if(chain){Io.Println("tick={i} contacts={pool.contacts} live={pool.active} wet="+ToString(pool.WetCount())+" footfalls={pool.footfalls} trace={trace} field="+ToString(pool.water.field.Hash()));}
+        }
+        if(i==40){Assert(pool.contacts>0);}
+    }
+    Assert(pool.footfalls==4 && pool.WetCount()==0 && pool.active==0);
+    return trace;
+}
+
+fn main(){
+    // The same four impacts. A queued turn carries velocity into the
+    // next command, changing spray contact positions between steps.
+    AssertEq(Replay(false),1097432960);
+    AssertEq(Replay(true),1839289152);
+}

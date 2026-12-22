@@ -1,0 +1,86 @@
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+@Version("1")
+
+pub fn Title(language:string)->string {
+    let s=language.ToLower().Replace("_","-");
+    let name="AnimGirl   /   AK-74M    ·    ";
+    if (s=="zh" || s.StartsWith("zh-")) {
+        if (s.Contains("hant") || s.Contains("-tw") || s.Contains("-hk") || s.Contains("-mo")) {
+            return name+"海面    WASD 行走   點擊水面或角色   拖動旋轉   滾輪縮放   T 近距離   1 全身   2 特寫";
+        }
+        return name+"海面    WASD 行走   点击水面或角色   拖动旋转   滚轮缩放   T 近距离   1 全身   2 特写";
+    }
+    return name+"WASD Walk   Click to splash or talk   Drag to orbit   Scroll to zoom   T Story   1 Full   2 Portrait";
+}
+
+pub class Camera {
+    yaw:float64; pitch:float64; radius:float64; focus:float64;
+    followX:float64; followZ:float64;
+    post:bool; cloth:bool; light:int32; paused:bool; lean:float64; trace:bool;
+
+    pub fn Orbit(dx:int64,dy:int64,wheel:int64) {
+        self.yaw+=(dx as float64)*0.006;
+        self.pitch=Math.Max(-0.3,Math.Min(0.6,self.pitch+(dy as float64)*0.004));
+        self.radius=Math.Max(0.65,Math.Min(7.0,self.radius*Math.Pow(0.92,wheel as float64)));
+    }
+
+    pub fn Key(raw:string) {
+        let key=raw.ToLower();
+        if (key=="1") { self.radius=3.78; self.focus=0.875; self.pitch=0.055; self.yaw= -0.18; }
+        if (key=="2") { self.radius=1.14; self.focus=1.525; self.pitch=0.045; self.yaw=0.20; }
+        if (key=="p") { self.post=!self.post; }
+        if (key=="r") { self.trace=!self.trace; }
+        if (key=="c") { self.cloth=!self.cloth; }
+        if (key=="l") { self.light=(self.light+1)%3; }
+        if (key==" ") { self.paused=!self.paused; }
+    }
+
+    pub fn WaterView(){
+        self.radius=4.18;self.pitch=0.121;self.focus=0.807;self.yaw= -0.18;
+    }
+
+    pub fn Eye()->bm.Vec3 {
+        let r=self.radius*Math.Cos(self.pitch);
+        return bm.V3(self.followX+r*Math.Sin(self.yaw),self.focus+self.radius*Math.Sin(self.pitch),self.followZ+r*Math.Cos(self.yaw));
+    }
+
+    pub fn Projection(width:int64,height:int64)->bm.Mat4 {
+        Assert(width>0 && height>0);
+        let view=bm.Mat4LookAt(self.Eye(),bm.V3(self.followX,self.focus,self.followZ),bm.V3(0.0,1.0,0.0));
+        let far=Math.Max(25.0,self.radius*2.2);
+        return bm.Mat4Mul(bm.Mat4Perspective(0.51,(width as float64)/(height as float64),0.045,far),view);
+    }
+}
+
+pub fn New()->Camera {
+    let c=new Camera{yaw:0.0,pitch:0.0,radius:0.0,focus:0.0,followX:0.0,followZ:0.0,post:true,cloth:true,light:0,paused:false,lean:0.0,trace:true};
+    c.Key("1");
+    return c;
+}
+
+pub class Pointer {
+    down:bool; moved:bool; x:int64; y:int64; dx:int64; dy:int64;
+    // 0 idle, 1 drag, 2 click. Never treat a lost mouse-up as a click.
+    pub fn Event(code:int64,x:int64,y:int64)->int32{
+        if(code==513){
+            self.down=true;self.moved=false;self.x=x;self.y=y;
+            return 0;
+        }
+        if(!self.down || (code!=512 && code!=514)){return 0;}
+        self.dx=x-self.x; self.dy=y-self.y;
+        if(self.dx*self.dx+self.dy*self.dy>16){self.moved=true;}
+        if(code==514){
+            self.down=false;
+            if(!self.moved){return 2;}
+        }
+        if(self.moved){
+            self.x=x;self.y=y;
+            return 1;
+        }
+        return 0;
+    }
+}
+
+pub fn Mouse()->Pointer {
+    return new Pointer{down:false,moved:false,x:0,y:0,dx:0,dy:0};
+}

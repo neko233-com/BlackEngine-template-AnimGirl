@@ -1,0 +1,33 @@
+import "../src/Stack.wang" as stack;
+@Version("1")
+
+@Test
+fn ResolveThenOverlayAndHud(){
+    let s=stack.New();
+    Assert(s.Prepare(true,true,true)=="");
+    Assert(s.plan.clear=="skybox" && s.plan.target=="scene");
+    Assert(s.Spray() && s.plan.target=="scene" && s.plan.clear=="none");
+    s.Resolved();
+    Assert(s.Dialogue() && s.plan.target=="screen" && s.plan.clear=="none");
+    Assert(s.Hud() && s.plan.target=="screen");
+    s.End();
+}
+
+@Test
+fn MasksCannotRemoveOrReclearTheWorld(){
+    let s=stack.New();
+    s.mask=14;
+    Assert(s.Prepare(true,true,true)!="");
+    s.mask=9;
+    Assert(s.Prepare(true,true,true)=="");
+    Assert(!s.Spray());
+    s.Resolved();
+    Assert(!s.Dialogue() && s.Hud() && s.plan.target=="screen");
+    s.End();
+    s.mask=15;
+    Assert(s.Prepare(false,false,false)=="");
+    Assert(!s.Spray());
+    s.Resolved();
+    Assert(!s.Dialogue() && !s.Hud());
+    s.End();
+}

@@ -1,0 +1,25 @@
+// Coordinates are the original Face001 mesh axes. Y is positive downward.
+import "../../BlackEngine/src/core/Bmath.wang" as bm;
+@Version("1")
+
+pub fn Edge(x:float64)->float64{
+    return 0.2261-0.28*Math.Abs(x)-1.375*x*x;
+}
+
+pub class Sun {
+    key:bm.Vec3;right:bm.Vec3;up:bm.Vec3;
+    pub fn Update(preset:int32,angle:float64){
+        var x= -0.67;var y=0.66;var z=0.54;
+        if(preset==1){x=0.88;y=0.44;z=0.40;}
+        if(preset==2){x= -0.55;y=0.38;z= -0.72;}
+        let a=Math.Cos(angle);let b=Math.Sin(angle);
+        Assert(self.key.NormalizeInto(a*x+b*z,y,a*z-b*x));
+        Assert(self.right.NormalizeInto(self.key.z,0.0,-self.key.x));
+        Assert(self.up.NormalizeInto(self.key.y*self.right.z,
+            self.key.z*self.right.x-self.key.x*self.right.z,-self.key.y*self.right.x));
+    }
+}
+
+pub fn New()->Sun{
+    return new Sun{key:bm.V3(0.0,0.0,1.0),right:bm.V3(1.0,0.0,0.0),up:bm.V3(0.0,1.0,0.0)};
+}

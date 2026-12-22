@@ -1,0 +1,33 @@
+import "../src/Model.wang" as model;
+import "../src/Trace.wang" as trace;
+import checksum;
+@Version("1")
+
+fn main(){
+    let scene=model.Load("build/art");
+    let g=trace.New(640);
+    var i:int32=0;
+    while(i<scene.parts.Len()){
+        let p=scene.parts.Get(i);
+        var j:int32=0;
+        while(j<p.positions.Len()){
+            g.Add(p.positions.Get(j),p.positions.Get(j+1),p.positions.Get(j+2),
+                  p.normals.Get(j),p.normals.Get(j+1),p.normals.Get(j+2));
+            j+=3;
+        }
+        i+=1;
+    }
+    let start=Time.NowMs();
+    let data=g.Bake();
+    Assert(data.Len()==scene.triangles*6);
+    var ao:int64=0; var key:int64=0;
+    i=0;
+    while(i<data.Len()){
+        if(data[i]>32){ao+=1;}
+        if(data[i+1]>32){key+=1;}
+        i+=2;
+    }
+    Assert(ao>2000 && key>2000 && ao<data.Len()/2 && key<data.Len()/2);
+    Assert(Json.AsBool(Json.Get(Sys.FsWriteByteBuf("build/visibility.bin",data),"ok")));
+    Io.Println("trace triangles={scene.triangles} rays=32+8 ao={ao} key={key} crc="+ToString(checksum.crc32(data))+" ms="+ToString(Time.NowMs()-start));
+}
