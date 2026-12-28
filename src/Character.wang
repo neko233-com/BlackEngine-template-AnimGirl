@@ -1,3 +1,4 @@
+import "Logger.wang" as Logger;
 import gui;
 import "../../BlackEngine/src/graphics/DesktopGL.wang" as desktop;
 import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
@@ -222,7 +223,7 @@ pub fn Upload(v:gui.Ui,root:string)->Actor {
         Ptr.CallVoid(Gl("glGetIntegerv"),0x84ff,cell);
         anisotropy=Math.Imin(8,Ptr.LoadI32(cell));
     }
-    Io.Println("texture anisotropy="+ToString(anisotropy));
+    Logger.Info("texture anisotropy="+ToString(anisotropy));
     Ptr.CallVoid(bind,3553,palette);
     Ptr.CallVoid(parameter,3553,10241,9728); Ptr.CallVoid(parameter,3553,10240,9728);
     Ptr.CallVoid(Gl("glGetIntegerv"),0x0d33,cell);
@@ -269,7 +270,7 @@ pub fn Upload(v:gui.Ui,root:string)->Actor {
     let packed=index.Compact(data,start,88);
     let vbo=Buffer(0x8892,data,packed.vertexBytes,cell);
     let ebo=Buffer(0x8893,packed.indices,packed.indexBytes,cell);
-    Io.Println("solo triangles={scene.triangles} unique={packed.unique} vbo={packed.vertexBytes} ebo={packed.indexBytes}");
+    Logger.Info("solo triangles={scene.triangles} unique={packed.unique} vbo={packed.vertexBytes} ebo={packed.indexBytes}");
     packed.Dispose();Ptr.Free(data);
     Ptr.StoreI64(Ptr.Add(cell,8),0);
     Check("resident geometry and textures");

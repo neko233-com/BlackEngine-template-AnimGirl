@@ -1,3 +1,4 @@
+import "Logger.wang" as Logger;
 import gui;
 import "../../BlackEngine/src/core/Bmath.wang" as bm;
 import "../../BlackEngine/examples/ChronoArena/src/Capture.wang" as capture;
@@ -213,7 +214,7 @@ class Session {
                 let j=(y*w+x)*4;
                 if(pixels[j]>12 || pixels[j+1]>12 || pixels[j+2]>12){occupied+=1;}
             }
-            Io.Println("readback={width}x{height} litCorners={occupied} scene={t.width}x{t.height}");
+            Logger.Info("readback={width}x{height} litCorners={occupied} scene={t.width}x{t.height}");
             Assert(occupied==4);
         }
         actor.Check(name);
@@ -250,7 +251,7 @@ class Session {
             previous=now;sample+=1;
         }
         Compare(wave,self.Shot(v,"hud",true),"hud",15,12000);
-        Io.Println("HUD tiles="+ToString(self.panel.plan.inputs)+" draws="+ToString(self.panel.plan.used)+" fps="+self.panel.model.fps);
+        Logger.Info("HUD tiles="+ToString(self.panel.plan.inputs)+" draws="+ToString(self.panel.plan.used)+" fps="+self.panel.model.fps);
         Assert(self.panel.plan.used==1 && self.panel.model.fps!="-");
         self.Command(self.panel.Hit(v.width,v.height,self.panel.ButtonX(v.width,v.height,12),self.panel.ButtonY(v.width,v.height,12)));
         self.Shot(v,"folded",false);
@@ -274,7 +275,7 @@ class Session {
         self.Steps(19);
         self.Shot(v,"stride",true);
         Assert(self.drops.batches.inputs>1 && self.drops.batches.used==1);
-        Io.Println("spray inputs="+ToString(self.drops.batches.inputs)+" draws=1 sky rebuilds on orbit=0");
+        Logger.Info("spray inputs="+ToString(self.drops.batches.inputs)+" draws=1 sky rebuilds on orbit=0");
     }
 
     fn Proof(v:gui.Ui,displayOnly:bool) {
@@ -315,7 +316,7 @@ class Session {
                 Assert(self.quality==index-12);
                 let sample=self.Shot(v,key,false);
                 let t=self.studio.targets;
-                Io.Println(key+" render={t.width}x{t.height} output="+ToString(self.screen.pixelWidth)+"x"+ToString(self.screen.pixelHeight));
+                Logger.Info(key+" render={t.width}x{t.height} output="+ToString(self.screen.pixelWidth)+"x"+ToString(self.screen.pixelHeight));
                 if(index==14){CompareFace(self.screen,close,sample,"density-return",8,-1);}
                 else{Compare(close,sample,key,4,800);}
                 Assert(v.width==w0 && v.height==h0 && self.w.tick==saved && self.studio.environmentBuilds==initialSkies);
@@ -386,7 +387,7 @@ class Session {
         self.hero.live.gait.Key("d");
         self.Steps(27);
         Assert(self.surface.footfalls==1);
-        Io.Println("splash contacts="+ToString(self.surface.contacts)+" wet="+ToString(self.surface.WetCount()));
+        Logger.Info("splash contacts="+ToString(self.surface.contacts)+" wet="+ToString(self.surface.WetCount()));
         self.Shot(v,"walking",true);
     }
 
@@ -408,7 +409,7 @@ fn CompareFace(d:display.Surface,a:bytes,b:bytes,label:string,threshold:int32,mi
         }
         y+=1;
     }
-    Io.Println("portrait {label} green_delta_gt_{threshold}={count}");
+    Logger.Info("portrait {label} green_delta_gt_{threshold}={count}");
     if(minimum<0){Assert(count<64);}else{Assert(count>minimum*d.pixelWidth*d.pixelHeight/2073600);}
 }
 
@@ -421,7 +422,7 @@ fn Compare(a:bytes,b:bytes,label:string,limit:int32,minimum:int64) {
         if(diff>limit || diff< -limit){n+=1;}
         i+=4;
     }
-    Io.Println("{label} red_delta_gt_{limit}={n}");
+    Logger.Info("{label} red_delta_gt_{limit}={n}");
     Assert(n>minimum*(a.Len() as int64)/8294400);
 }
 
@@ -444,8 +445,8 @@ fn main(){
     gui.poll(v);
     if(!d.Measure(v.host.hwnd,v.host.dc,v.host.rc)){Panic(d.error);}
     v.host.drag_samples=true;
-    Io.Println("renderer={v.host.renderer} screen={d.screenWidth}x{d.screenHeight} work={d.workWidth}x{d.workHeight} frame={d.frameWidth}x{d.frameHeight}");
-    Io.Println("client={v.width}x{v.height} scale={d.scale} backing={d.pixelWidth}x{d.pixelHeight} CGL={d.cglWidth}x{d.cglHeight} status={d.cglStatus}");
+    Logger.Info("renderer={v.host.renderer} screen={d.screenWidth}x{d.screenHeight} work={d.workWidth}x{d.workHeight} frame={d.frameWidth}x{d.frameHeight}");
+    Logger.Info("client={v.width}x{v.height} scale={d.scale} backing={d.pixelWidth}x{d.pixelHeight} CGL={d.cglWidth}x{d.cglHeight} status={d.cglStatus}");
     Assert(v.width+d.frameWidth<=d.workWidth && v.height+d.frameHeight<=d.workHeight);
     let begin=gui.micros();
     let hero=actor.Upload(v,"build/art");
@@ -460,7 +461,7 @@ fn main(){
     s.picker.Prepare(hero.scene);
     s.dir.c.WaterView();
     actor.Check("initialization");
-    Io.Println("startup_us="+ToString(gui.micros()-begin));
+    Logger.Info("startup_us="+ToString(gui.micros()-begin));
     if(proof){s.Proof(v,mode=="display");}
     if(mode=="overlay" || mode=="actions" || mode=="verify"){s.ActionProof(v,mode=="overlay");}
     if(mode=="view" || mode=="story"){
