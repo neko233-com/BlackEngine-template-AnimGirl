@@ -14,41 +14,41 @@ pub class Scene {
     // XZ and align the eyes towards +Z. Normals use the cofactor matrix of the
     // blended linear transform because the source has nonuniform mesh scales.
     fn Bake(index:int32) {
-        let part=self.parts.Get(index);
-        let skin=self.pose.meshes.Get(rig.Geometry(self.pose,part.geometry));
-        let m=self.pose.matrices;
-        let c=Math.Cos(0.45); let s=Math.Sin(0.45);
+        const part=self.parts.Get(index);
+        const skin=self.pose.meshes.Get(rig.Geometry(self.pose,part.geometry));
+        const m=self.pose.matrices;
+        const c=Math.Cos(0.45); const s=Math.Sin(0.45);
         var j:int32=0;
         while(j<part.points.Len()){
-            let base=part.points.Get(j)*4;
+            const base=part.points.Get(j)*4;
             var k:int32=0;
             var a=0.0; var b=0.0; var d=0.0; var tx=0.0;
             var e=0.0; var f=0.0; var g=0.0; var ty=0.0;
             var h=0.0; var i=0.0; var l=0.0; var tz=0.0;
             while(k<4) {
-                let w=skin.weights.Get(base+k);
+                const w=skin.weights.Get(base+k);
                 if(w<=0.0) { break; }
-                let at=skin.joints.Get(base+k)*16;
+                const at=skin.joints.Get(base+k)*16;
                 a+=w*m.Get(at); b+=w*m.Get(at+4); d+=w*m.Get(at+8); tx+=w*m.Get(at+12);
                 e+=w*m.Get(at+1); f+=w*m.Get(at+5); g+=w*m.Get(at+9); ty+=w*m.Get(at+13);
                 h+=w*m.Get(at+2); i+=w*m.Get(at+6); l+=w*m.Get(at+10); tz+=w*m.Get(at+14);
                 k+=1;
             }
-            let p=j*3;
-            let pos=part.positions;
-            let x=pos.Get(p); let y=pos.Get(p+1); let z=pos.Get(p+2);
-            let px=a*x+b*y+d*z+tx+6.23;
-            let py=e*x+f*y+g*z+ty+2.129717755;
-            let pz=h*x+i*y+l*z+tz-6.49;
+            const p=j*3;
+            const pos=part.positions;
+            const x=pos.Get(p); const y=pos.Get(p+1); const z=pos.Get(p+2);
+            const px=a*x+b*y+d*z+tx+6.23;
+            const py=e*x+f*y+g*z+ty+2.129717755;
+            const pz=h*x+i*y+l*z+tz-6.49;
             pos.Set(p,0.0094*(c*px-s*pz));
             pos.Set(p+1,0.0094*py);
             pos.Set(p+2,0.0094*(s*px+c*pz));
-            let n=part.normals;
-            let u=n.Get(p); let v=n.Get(p+1); let w=n.Get(p+2);
-            let nx=(f*l-g*i)*u+(g*h-e*l)*v+(e*i-f*h)*w;
-            let ny=(d*i-b*l)*u+(a*l-d*h)*v+(b*h-a*i)*w;
-            let nz=(b*g-d*f)*u+(d*e-a*g)*v+(a*f-b*e)*w;
-            let len=Math.Sqrt(nx*nx+ny*ny+nz*nz);
+            const n=part.normals;
+            const u=n.Get(p); const v=n.Get(p+1); const w=n.Get(p+2);
+            const nx=(f*l-g*i)*u+(g*h-e*l)*v+(e*i-f*h)*w;
+            const ny=(d*i-b*l)*u+(a*l-d*h)*v+(b*h-a*i)*w;
+            const nz=(b*g-d*f)*u+(d*e-a*g)*v+(a*f-b*e)*w;
+            const len=Math.Sqrt(nx*nx+ny*ny+nz*nz);
             if(!(len>0.0000001)) { Panic("Degenerate normal "+part.material); }
             n.Set(p,(c*nx-s*nz)/len);
             n.Set(p+1,ny/len);
@@ -61,13 +61,13 @@ pub class Scene {
 // FbxRig accepts one motion layer. Preserve all model, mesh and skin links,
 // but only let the standing take drive model translation, rotation and scale.
 fn PoseLinks(doc:fbx.Document)->List<int32> {
-    let objects=doc.nodes.Get(fbx.Child(doc,0,"Objects")).children;
-    let edges=doc.nodes.Get(fbx.Child(doc,0,"Connections"));
-    let nodes:Map<int64,int32> = Map.New();
+    const objects=doc.nodes.Get(fbx.Child(doc,0,"Objects")).children;
+    const edges=doc.nodes.Get(fbx.Child(doc,0,"Connections"));
+    const nodes:Map<int64,int32> = Map.New();
     var layer:int64=0;
     var i:int32=0;
     while(i<objects.Len()){
-        let n=doc.nodes.Get(objects.Get(i));
+        const n=doc.nodes.Get(objects.Get(i));
         if(n.name=="AnimationLayer" && n.props.Len()>=2 && n.props.Get(1).s.Contains("|pose_kakkoii_04_loop_f.anm:")){
             if(layer!=0){ Panic("Ambiguous standing pose"); }
             layer=n.props.Get(0).i;
@@ -78,15 +78,15 @@ fn PoseLinks(doc:fbx.Document)->List<int32> {
     if(layer==0){ Panic("Missing AK-74M standing pose"); }
     i=0;
     while(i<edges.children.Len()){
-        let p=doc.nodes.Get(edges.children.Get(i)).props;
+        const p=doc.nodes.Get(edges.children.Get(i)).props;
         if(p.Len()>=3 && p.Get(0).s=="OO" && p.Get(2).i==layer) { nodes.Set(p.Get(1).i,1); }
         i+=1;
     }
-    let keep:List<int32> = List.New();
+    const keep:List<int32> = List.New();
     i=0;
     while(i<edges.children.Len()){
-        let id=edges.children.Get(i);
-        let p=doc.nodes.Get(id).props;
+        const id=edges.children.Get(i);
+        const p=doc.nodes.Get(id).props;
         if(p.Len()<3 || p.Get(0).s!="OP" || !nodes.Has(p.Get(1).i) || nodes.Get(p.Get(1).i)==1) { keep.Push(id); }
         i+=1;
     }
@@ -94,7 +94,7 @@ fn PoseLinks(doc:fbx.Document)->List<int32> {
 }
 
 fn Texture(p:mesh.Part)->string {
-    let mat=p.material;
+    const mat=p.material;
     // Some Blender materials use node graphs without a direct diffuse link.
     if(mat=="Face001_FB_Skin.001") { return "Face001_FB_Skin_basecolor.png"; }
     if(mat=="Face001_FB_Mouth.001") { return "Face001_FB_Mouth_basecolor.png"; }
@@ -110,39 +110,39 @@ pub fn LoadRig(root:string)->Scene {
 }
 
 fn ReadDocument(root:string,slot:string,expectedHit:int32)->fbx.Document {
-    let data=Sys.FsReadByteBuf(root+"/FBX/ofFISHul.fbx");
+    const data=Sys.FsReadByteBuf(root+"/FBX/ofFISHul.fbx");
     if (slot=="") { return fbx.Read(data); }
-    let result=cache.Load(data,slot);
+    const result=cache.Load(data,slot);
     if (expectedHit>=0) { Assert(result.hit==(expectedHit==1)); }
     return result.doc;
 }
 
 // The headless comparison uses an empty slot for the full source reader.
 pub fn Assemble(root:string,slot:string,expectedHit:int32)->Scene {
-    let doc=ReadDocument(root,slot,expectedHit);
+    const doc=ReadDocument(root,slot,expectedHit);
     if(!doc.ok){ Panic("AK-74M FBX "+doc.error); }
-    let objects=fbx.Child(doc,0,"Objects");
-    let links=fbx.Child(doc,0,"Connections");
+    const objects=fbx.Child(doc,0,"Objects");
+    const links=fbx.Child(doc,0,"Connections");
     if(objects<0 || links<0){ Panic("Missing AK-74M objects or links"); }
-    let selected=PoseLinks(doc);
+    const selected=PoseLinks(doc);
     doc.nodes.Get(links).children=selected;
-    let pose=rig.Read(doc,doc);
+    const pose=rig.Read(doc,doc);
     if(!pose.ok){ Panic("AK-74M skin "+pose.error); }
     rig.Sample(pose,0.0);
-    let source=mesh.Read(doc);
+    const source=mesh.Read(doc);
     if(!source.ok){ Panic(source.error); }
-    let out=new Scene{parts:List.New(),triangles:0,pose:pose};
+    const out=new Scene{parts:List.New(),triangles:0,pose:pose};
     var i:int32=0;
     // Eye decals use premultiplied blending with depth writes off.
     // Submit the sclera before either iris and both glints last.
-    let eyes:List<mesh.Part> = List.New();
-    let glints:List<mesh.Part> = List.New();
+    const eyes:List<mesh.Part> = List.New();
+    const glints:List<mesh.Part> = List.New();
     while(i<source.parts.Len()){
-        let p=source.parts.Get(i);
+        const p=source.parts.Get(i);
         i+=1;
         // The source has duplicate inverted hulls. The studio draws its own outline.
         if(p.material.StartsWith("CM3D2_Outline") || p.material.StartsWith("HIDDEN_SLOT")){ continue; }
-        let id=rig.Geometry(pose,p.geometry);
+        const id=rig.Geometry(pose,p.geometry);
         if(id<0){ Panic("Missing skin "+p.material); }
         p.texture=root+"/FBX/ofFISHul.fbm/"+Texture(p);
         if(p.material=="Face001_FB_EyeL.001" || p.material=="Face001_FB_EyeR.001"){ eyes.Push(p); }
@@ -159,7 +159,7 @@ pub fn Assemble(root:string,slot:string,expectedHit:int32)->Scene {
 
 // Independent CPU oracle for the GPU skinning and placement path.
 pub fn Load(root:string)->Scene {
-    let scene=LoadRig(root);
+    const scene=LoadRig(root);
     var i:int32=0;
     while(i<scene.parts.Len()){
         scene.Bake(i);

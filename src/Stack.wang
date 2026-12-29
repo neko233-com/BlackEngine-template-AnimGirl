@@ -14,7 +14,7 @@ pub class Layers {
         if(!spray && visible/2%2!=0){visible-=2;}
         if(!dialogue && visible/4%2!=0){visible-=4;}
         if(!hud && visible/8%2!=0){visible-=8;}
-        let err=self.plan.Plan(visible);
+        const err=self.plan.Plan(visible);
         if(err!=""){return err;}
         if(!self.plan.Next(1) || self.plan.target!="scene" || self.plan.clear!="skybox"){
             return "camera stack requires a skybox base";
@@ -23,7 +23,7 @@ pub class Layers {
         return "";
     }
     pub fn Begin(pass:studio.Pass,spray:bool,dialogue:bool,hud:bool){
-        let error=self.Prepare(spray,dialogue,hud);
+        const error=self.Prepare(spray,dialogue,hud);
         if(error!=""){Panic(error);}
         pass.Begin();
     }
@@ -56,7 +56,7 @@ pub class Layers {
 }
 
 pub fn New()->Layers {
-    let plan=native.NativeStackNew();
+    const plan=native.NativeStackNew();
     Assert(plan.Add(1,0,"scene","skybox")=="");
     Assert(plan.Add(2,10,"inherit","none")=="");
     Assert(plan.Add(4,20,"screen","none")=="");

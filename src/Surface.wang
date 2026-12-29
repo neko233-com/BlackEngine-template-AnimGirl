@@ -7,17 +7,17 @@ import "../../BlackEngine/src/physics/Water.wang" as fluid;
 
 pub class Point { ok:bool; x:float64; z:float64; }
 pub fn Plane(c:camera.Camera,width:int64,height:int64,mx:int64,my:int64)->Point {
-    let p=new Point{ok:false,x:0.0,z:0.0};
+    const p=new Point{ok:false,x:0.0,z:0.0};
     if(mx<0 || my<0 || mx>=width || my>=height){return p;}
-    let eye=c.Eye();
-    let m=c.Projection(width,height).m;
-    let u=2.0*((mx as float64)+0.5)/(width as float64)-1.0;
-    let v=1.0-2.0*((my as float64)+0.5)/(height as float64);
-    let a=bm.V3(m.Get(0)-u*m.Get(3),m.Get(4)-u*m.Get(7),m.Get(8)-u*m.Get(11));
-    let b=bm.V3(m.Get(1)-v*m.Get(3),m.Get(5)-v*m.Get(7),m.Get(9)-v*m.Get(11));
-    let ray=bm.V3Norm(bm.V3Cross(b,a));
+    const eye=c.Eye();
+    const m=c.Projection(width,height).m;
+    const u=2.0*((mx as float64)+0.5)/(width as float64)-1.0;
+    const v=1.0-2.0*((my as float64)+0.5)/(height as float64);
+    const a=bm.V3(m.Get(0)-u*m.Get(3),m.Get(4)-u*m.Get(7),m.Get(8)-u*m.Get(11));
+    const b=bm.V3(m.Get(1)-v*m.Get(3),m.Get(5)-v*m.Get(7),m.Get(9)-v*m.Get(11));
+    const ray=bm.V3Norm(bm.V3Cross(b,a));
     if(ray.y>= -0.00001 || eye.y<=0.0){return p;}
-    let t= -eye.y/ray.y;
+    const t= -eye.y/ray.y;
     if(t>24.0){return p;}
     p.x=eye.x+t*ray.x;p.z=eye.z+t*ray.z;p.ok=true;
     return p;
@@ -64,7 +64,7 @@ pub class Pool {
 }
 
 pub fn NewSized(size:int32,cell:int64)->Pool {
-    let p=new Pool{water:fluid.New(size,cell),tick:0,active:0,contacts:0,footfalls:0};
+    const p=new Pool{water:fluid.New(size,cell),tick:0,active:0,contacts:0,footfalls:0};
     p.water.AddTarget(1,124000,800000,415000,803000,45500,405000,19);
     p.water.AddTarget(2,124000,800000,415000,803000,45500,405000,19);
     p.Legs(234000,129000,83000,-169000,0,0);

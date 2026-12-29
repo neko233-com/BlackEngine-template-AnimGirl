@@ -2,12 +2,12 @@ import "../src/Actions.wang" as action;
 @Version("1")
 @Test
 fn interruption_keeps_position_and_velocity(){
-    let a=action.New();
+    const a=action.New();
     Assert(a.Request("q"));
     var i:int32=0;
     while(i<18){a.Tick();i+=1;}
-    let old=a.Value(3,1.0);
-    let speed=a.Speed(3);
+    const old=a.Value(3,1.0);
+    const speed=a.Speed(3);
     Assert(old< -20.0);
     Assert(a.Request("e"));
     Assert(a.Value(3,1.0)==old && a.Speed(3)==speed);
@@ -22,7 +22,7 @@ fn interruption_keeps_position_and_velocity(){
 }
 @Test
 fn automatic_actions_and_stop(){
-    let a=action.New();
+    const a=action.New();
     a.Request("z");
     var i:int32=0;
     while(i<152){a.Tick();i+=1;}

@@ -13,17 +13,17 @@ pub class Player {
     frames:List<Frame>; useCache:bool;
 
     fn Bake(){
-        let r=self.scene.pose;
+        const r=self.scene.pose;
         if(r.duration!=2.0){Panic("Expected two second AK-74M loop");}
         var n:int32=0;
         while(n<=240){
             rig.Sample(r,(n as float64)/120.0);
-            let f=new Frame{values:List.New(),middle:List.New()};
+            const f=new Frame{values:List.New(),middle:List.New()};
             var i:int32=0;
             while(i<r.matrices.Len()){f.values.Push(r.matrices.Get(i));i+=1;}
             i=0;
             while(i<r.bones.Len()){
-                let p=r.bones.Get(i).world.m;
+                const p=r.bones.Get(i).world.m;
                 f.values.Push(p.Get(12));f.values.Push(p.Get(13));f.values.Push(p.Get(14));
                 i+=1;
             }
@@ -33,8 +33,8 @@ pub class Player {
         // just those spans whose midpoint exceeds the pose tolerance.
         n=0;
         while(n<240){
-            let f=self.frames.Get(n);
-            let b=self.frames.Get(n+1).values;
+            const f=self.frames.Get(n);
+            const b=self.frames.Get(n+1).values;
             rig.Sample(r,((n as float64)+0.5)/120.0);
             var j:int32=0;
             while(j<r.matrices.Len()){
@@ -46,7 +46,7 @@ pub class Player {
                 while(j<r.matrices.Len()){f.middle.Push(r.matrices.Get(j));j+=1;}
                 j=0;
                 while(j<r.bones.Len()){
-                    let p=r.bones.Get(j).world.m;
+                    const p=r.bones.Get(j).world.m;
                     f.middle.Push(p.Get(12));f.middle.Push(p.Get(13));f.middle.Push(p.Get(14));
                     j+=1;
                 }
@@ -57,13 +57,13 @@ pub class Player {
     }
 
     pub fn Base(t:float64){
-        let r=self.scene.pose;
-        let seconds=t-2.0*Math.Floor(t/2.0);
+        const r=self.scene.pose;
+        const seconds=t-2.0*Math.Floor(t/2.0);
         if(!self.useCache){rig.Sample(r,seconds);return;}
-        let pos=seconds*120.0;
-        let at=Math.Floor(pos);
-        let n=at as int32;
-        let f=self.frames.Get(n);
+        const pos=seconds*120.0;
+        const at=Math.Floor(pos);
+        const n=at as int32;
+        const f=self.frames.Get(n);
         var a=f.values;var b=self.frames.Get(n+1).values;
         var w=pos-at;
         if(f.middle.Len()>0){
@@ -71,15 +71,15 @@ pub class Player {
         }
         var i:int32=0;
         while(i<r.matrices.Len()){
-            let x=a.Get(i);
+            const x=a.Get(i);
             r.matrices.Set(i,x+(b.Get(i)-x)*w);i+=1;
         }
         var j:int32=0;
         while(j<r.bones.Len()){
-            let p=r.bones.Get(j).world.m;
+            const p=r.bones.Get(j).world.m;
             var k:int32=12;
             while(k<15){
-                let x=a.Get(i);p.Set(k,x+(b.Get(i)-x)*w);
+                const x=a.Get(i);p.Set(k,x+(b.Get(i)-x)*w);
                 i+=1;k+=1;
             }
             j+=1;
@@ -88,7 +88,7 @@ pub class Player {
 
     pub fn Sample(t:float64,alpha:float64){
         self.Base(t);
-        let r=self.scene.pose;
+        const r=self.scene.pose;
         self.actions.Apply(r,self.gait,alpha);
         var i:int32=0;
         while(i<r.matrices.Len()){
@@ -102,7 +102,7 @@ pub class Player {
 }
 
 pub fn Load(root:string)->Player{
-    let p=new Player{scene:model.LoadRig(root),actions:action.New(),gait:walk.New(),frames:List.New(),useCache:true};
+    const p=new Player{scene:model.LoadRig(root),actions:action.New(),gait:walk.New(),frames:List.New(),useCache:true};
     p.Bake();
     return p;
 }

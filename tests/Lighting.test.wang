@@ -3,7 +3,7 @@ import "../../BlackEngine/src/core/Bmath.wang" as bm;
 @Version("1")
 @Test
 fn shadow_axes_and_clip(){
-    let s=lighting.New();
+    const s=lighting.New();
     var i:int32=0;
     while(i<3){
         s.Update(i,0.0);
@@ -13,7 +13,7 @@ fn shadow_axes_and_clip(){
         Assert(s.key.y>0.2);
         i+=1;
     }
-    s.Update(0,0.0);let x=s.key.x;
+    s.Update(0,0.0);const x=s.key.x;
     s.Update(0,2.0);
     Assert(x*s.key.x<0.0);
 }

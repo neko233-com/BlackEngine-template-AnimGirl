@@ -3,13 +3,13 @@ import "../src/Camera.wang" as cam;
 import "../src/Walk.wang" as walk;
 @Version("1")
 fn Replay(chain:bool)->int64{
-    let c=cam.New();c.WaterView();
-    let p=water.Plane(c,1920,1080,1184,970);
+    const c=cam.New();c.WaterView();
+    const p=water.Plane(c,1920,1080,1184,970);
     Assert(p.ok);
-    let x=p.x*1000000.0;let z=p.z*1000000.0;
+    const x=p.x*1000000.0;const z=p.z*1000000.0;
     // Keep the 3.84 m footprint. The spray trace uses full particle counts
     // alongside a compact VM wave grid. The studio uses 96 x 96.
-    let pool=water.NewSized(12,320000);let m=walk.New();
+    const pool=water.NewSized(12,320000);const m=walk.New();
     var warm:int32=0;
     while(warm<95){pool.Tick();warm+=1;}
     pool.Splash(x as int64,z as int64,true);
@@ -17,7 +17,7 @@ fn Replay(chain:bool)->int64{
     while(i<480){
         if(i==60){m.Key("d");if(chain){m.Key("w");}}
         if(i==96 && !chain){m.Key("w");}
-        let struck=m.Tick();
+        const struck=m.Tick();
         pool.Legs(m.leftX,m.leftZ,m.rightX,m.rightZ,m.x,m.z);
         pool.Tick();
         if(struck){pool.Splash(m.footX,m.footZ,false);}
@@ -26,8 +26,8 @@ fn Replay(chain:bool)->int64{
         if(chain && i==28){
             var n:int32=0;
             while(n<pool.WetCount()){
-                let bead=pool.water.beads.Get(n);
-                let left=bead.target==1;
+                const bead=pool.water.beads.Get(n);
+                const left=bead.target==1;
                 Io.Println("hit side={left} direction={bead.dx},{bead.dz} height={bead.y}");
                 n+=1;
             }

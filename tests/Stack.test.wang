@@ -3,7 +3,7 @@ import "../src/Stack.wang" as stack;
 
 @Test
 fn ResolveThenOverlayAndHud(){
-    let s=stack.New();
+    const s=stack.New();
     Assert(s.Prepare(true,true,true)=="");
     Assert(s.plan.clear=="skybox" && s.plan.target=="scene");
     Assert(s.Spray() && s.plan.target=="scene" && s.plan.clear=="none");
@@ -15,7 +15,7 @@ fn ResolveThenOverlayAndHud(){
 
 @Test
 fn MasksCannotRemoveOrReclearTheWorld(){
-    let s=stack.New();
+    const s=stack.New();
     s.mask=14;
     Assert(s.Prepare(true,true,true)!="");
     s.mask=9;

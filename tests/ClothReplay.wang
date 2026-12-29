@@ -2,7 +2,7 @@ import "../src/Cloth.wang" as cloth;
 @Version("1")
 
 fn main() {
-    let w = cloth.New();
+    const w = cloth.New();
     var trace:int64 = 17;
     var peak:float64 = 0.0;
     while (w.tick < 600) {
@@ -11,9 +11,9 @@ fn main() {
         Assert(cloth.WithinStrain(w, 70));
         var i:int32 = 0;
         while (i<16) {
-            let x = cloth.OffsetX(w,i,1.0);
-            let y = cloth.OffsetY(w,i,1.0);
-            let z = cloth.OffsetZ(w,i,1.0);
+            const x = cloth.OffsetX(w,i,1.0);
+            const y = cloth.OffsetY(w,i,1.0);
+            const z = cloth.OffsetZ(w,i,1.0);
             peak = Math.Max(peak,x*x+y*y+z*z);
             i+=1;
         }

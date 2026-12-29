@@ -6,9 +6,9 @@ import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
 @Version("1")
 
 fn main(){
-    let p=actor.Load("build/art");
-    let v=clip.Build(p.scene);
-    let point=pick.Point();let w=cloth.New();
+    const p=actor.Load("build/art");
+    const v=clip.Build(p.scene);
+    const point=pick.Point();const w=cloth.New();
     var tested:int64=0;var rejected:int64=0;
     var tick:int32=0;
     while(tick<240){
@@ -22,10 +22,10 @@ fn main(){
         if(tick%10==0){
             var i:int32=0;
             while(i<p.scene.parts.Len()){
-                let part=p.scene.parts.Get(i);
+                const part=p.scene.parts.Get(i);
                 tested+=1;
                 if(!v.draw.Get(i) && !part.material.Contains("_skrt")){
-                    let skin=p.scene.pose.meshes.Get(rig.Geometry(p.scene.pose,part.geometry));
+                    const skin=p.scene.pose.meshes.Get(rig.Geometry(p.scene.pose,part.geometry));
                     var j:int32=0;
                     while(j<part.points.Len()){
                         point.Transform(part,skin,p.scene.pose.matrices,j,w,1.0,false,0.0);

@@ -10,13 +10,13 @@ import "../../BlackEngine/src/render/MeshIndex.wang" as mesh;
 @Version("1")
 
 fn Fill(scene:model.Scene,data:ptr,visibility:bytes) {
-    let vertex=pick.Point();
-    let rest=cloth.New();
+    const vertex=pick.Point();
+    const rest=cloth.New();
     var i:int32=0;
     var start:int64=0;
     while (i<scene.parts.Len()) {
-        let p=scene.parts.Get(i);
-        let skin=scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry));
+        const p=scene.parts.Get(i);
+        const skin=scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry));
         stream.Write(data,start,stream.Material(p.material),p,skin,visibility,vertex,rest,scene.pose.matrices);
         start+=p.points.Len() as int64;
         i+=1;
@@ -30,11 +30,11 @@ fn Verify(reference:ptr,data:ptr,result:mesh.Packed,count:int64) {
     var i:int64=0;
     var next:int64=0;
     while (i<count) {
-        let id=Ptr.LoadI32(Ptr.Add(result.indices,i*4));
+        const id=Ptr.LoadI32(Ptr.Add(result.indices,i*4));
         Assert(id>=0 && id<=next && id<result.unique);
         if (id==next) { next+=1; }
-        let before=Ptr.Add(reference,i*88);
-        let after=Ptr.Add(data,id*88);
+        const before=Ptr.Add(reference,i*88);
+        const after=Ptr.Add(data,id*88);
         var k:int64=0;
         while (k<88) {
             AssertEq(Ptr.LoadI64(Ptr.Add(before,k)),Ptr.LoadI64(Ptr.Add(after,k)));
@@ -46,31 +46,31 @@ fn Verify(reference:ptr,data:ptr,result:mesh.Packed,count:int64) {
 }
 
 fn main() {
-    let live=playback.Load("build/art");
-    let scene=live.scene;
-    let visibility=Sys.FsReadByteBuf("build/visibility.bin");
-    let count=(scene.triangles as int64)*3;
+    const live=playback.Load("build/art");
+    const scene=live.scene;
+    const visibility=Sys.FsReadByteBuf("build/visibility.bin");
+    const count=(scene.triangles as int64)*3;
     Assert(count==301386 && visibility.Len()==count*2);
-    let original=count*88;
-    let reference=Ptr.Alloc(original);
-    let data=Ptr.Alloc(original);
+    const original=count*88;
+    const reference=Ptr.Alloc(original);
+    const data=Ptr.Alloc(original);
     Assert(!Ptr.IsNull(data) && !Ptr.IsNull(reference));
-    let start=gui.micros();
+    const start=gui.micros();
     Fill(scene,reference,visibility);
-    let baseline=gui.micros()-start;
+    const baseline=gui.micros()-start;
     var trial:int32=0;
     while (trial<2) {
-        let a=gui.micros();
+        const a=gui.micros();
         Fill(scene,data,visibility);
-        let b=gui.micros();
-        let result=mesh.Compact(data,count,88);
-        let c=gui.micros();
+        const b=gui.micros();
+        const result=mesh.Compact(data,count,88);
+        const c=gui.micros();
         Verify(reference,data,result,count);
-        let fill=b-a;
-        let indexing=c-b;
-        let unique=result.unique;
-        let sorted=result.sorted;
-        let combined=result.vertexBytes+result.indexBytes;
+        const fill=b-a;
+        const indexing=c-b;
+        const unique=result.unique;
+        const sorted=result.sorted;
+        const combined=result.vertexBytes+result.indexBytes;
         Io.Println("exact=true corners={count} unique={unique} bytes={original}->{combined} baseline_us={baseline} fill_us={fill} index_us={indexing} sorted={sorted}");
         result.Dispose();
         trial+=1;

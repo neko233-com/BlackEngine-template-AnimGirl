@@ -4,19 +4,19 @@ import gui;
 
 fn main(){
     // Sample the front lip seam in the model's local face coordinates.
-    let raw=model.LoadRig("build/art");
+    const raw=model.LoadRig("build/art");
     var r:int32=0;
     while(r<raw.parts.Len()){
-        let p=raw.parts.Get(r);
+        const p=raw.parts.Get(r);
         r+=1;
         if(!p.material.Contains("FB_Mouth")){continue;}
         var j:int32=0;
         while(j<6){
-            let at=(j as float64)*0.02;
+            const at=(j as float64)*0.02;
             var z=10.0;var h=0.0;
             var k:int32=0;
             while(k<p.positions.Len()){
-                let x=p.positions.Get(k);
+                const x=p.positions.Get(k);
                 if(Math.Abs(x-at)<0.01 && p.positions.Get(k+2)<z){
                     z=p.positions.Get(k+2);h=p.positions.Get(k+1);
                 }
@@ -26,19 +26,19 @@ fn main(){
             j+=1;
         }
     }
-    let t=gui.micros();
-    let s=model.Load("build/art");
+    const t=gui.micros();
+    const s=model.Load("build/art");
     Io.Println("cpu pose and mesh us="+ToString(gui.micros()-t));
     var k:int32=0;
     var stkg=false;
     while(k<s.parts.Len()){
-        let p=s.parts.Get(k);
+        const p=s.parts.Get(k);
         k+=1;
-        let mat=p.material.ToLower();
-        let stocking=mat.Contains("stkg");
+        const mat=p.material.ToLower();
+        const stocking=mat.Contains("stkg");
         if(!stocking && !mat.Contains("skin") && !mat.Contains("shoe") && !mat.Contains("gloves") && !mat.StartsWith("face")){continue;}
         if(stocking){stkg=true;}
-        let a=p.positions;
+        const a=p.positions;
         var lo=8.0;var hi= -8.0;var minX=8.0;var maxX= -8.0;
         var i:int32=0;
         while(i<a.Len()){
@@ -50,13 +50,13 @@ fn main(){
         if(!stocking){ continue; }
         var n:int32=1;
         while(n<=10){
-            let y=(n as float64)*0.1;
+            const y=(n as float64)*0.1;
             var side:int32=0;
             while(side<2){
                 var x0=2.0;var x1= -2.0;var z0=2.0;var z1= -2.0;
                 i=0;
                 while(i<a.Len()){
-                    let x=a.Get(i);let h=a.Get(i+1);let z=a.Get(i+2);
+                    const x=a.Get(i);const h=a.Get(i+1);const z=a.Get(i+2);
                     i+=3;
                     if(Math.Abs(h-y)>0.045 || ((side==0)!=(x<0.1))){continue;}
                     x0=Math.Min(x0,x);x1=Math.Max(x1,x);

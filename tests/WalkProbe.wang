@@ -9,26 +9,26 @@ import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
 @Version("1")
 
 fn main(){
-    let scene=model.LoadRig("build/art");
-    let pose=scene.pose;
-    let w=cloth.New();
-    let c=camera.New();
-    let picker=pick.New();
+    const scene=model.LoadRig("build/art");
+    const pose=scene.pose;
+    const w=cloth.New();
+    const c=camera.New();
+    const picker=pick.New();
     picker.Prepare(scene);
     c.WaterView();
-    let proj=c.Projection(1920,1080);
-    let water=bm.Mat4Point(proj,bm.V3(0.38,0.0,0.34));
-    let xf=(1.0+water.x/water.w)*960.0;
-    let yf=(1.0-water.y/water.w)*540.0;
-    let ix=xf as int64; let iy=yf as int64;
-    let hit=picker.CastXZ(scene,c,w,1.0,1920,1080,ix,iy,0.0,0.0);
+    const proj=c.Projection(1920,1080);
+    const water=bm.Mat4Point(proj,bm.V3(0.38,0.0,0.34));
+    const xf=(1.0+water.x/water.w)*960.0;
+    const yf=(1.0-water.y/water.w)*540.0;
+    const ix=xf as int64; const iy=yf as int64;
+    const hit=picker.CastXZ(scene,c,w,1.0,1920,1080,ix,iy,0.0,0.0);
     Io.Println("water=({xf},{yf}) hit={hit.zone}");
     Assert(ix>=0 && ix<1920 && iy>=0 && iy<1080 && hit.zone=="");
-    let q=walk.New();
+    const q=walk.New();
     Assert(q.Key("d") && q.Key("d") && q.Queue("s",true) && q.Queue("a",true));
     Assert(q.Key("a") && q.Queue("w",true));
     Assert(!q.Apply(pose,1.0));
-    let v=pick.Point();
+    const v=pick.Point();
     var maxSupport=0.0;
     var minSwing=1.0;
     var support:int64=0;
@@ -38,12 +38,12 @@ fn main(){
     var applied:int64=0;
     var micros:int64=0;
     while(t<180){
-        let landed=q.Tick();
+        const landed=q.Tick();
         t+=1;
         cloth.Step(w,1);
-        let sec=(t as float64)/60.0;
+        const sec=(t as float64)/60.0;
         rig.Sample(pose,sec-2.0*Math.Floor(sec/2.0));
-        let start=gui.micros();
+        const start=gui.micros();
         if(q.Apply(pose,1.0)){
             var k:int32=0;
             while(k<pose.matrices.Len()){
@@ -55,18 +55,18 @@ fn main(){
         micros+=gui.micros()-start;
         if(landed){ hits+=1; }
         if(q.phase%(q.duration/4)!=0){continue;}
-        let x=q.X(1.0); let z=q.Z(1.0);
-        let lip=pick.MouthXZ(scene,c,w,1.0,x,z);
-        let p=bm.Mat4Point(c.Projection(1920,1080),bm.V3(lip.x,lip.y,lip.z));
-        let mx=(1.0+p.x/p.w)*960.0;
-        let my=(1.0-p.y/p.w)*540.0;
-        let h=picker.CastXZ(scene,c,w,1.0,1920,1080,mx as int64,my as int64,x,z);
+        const x=q.X(1.0); const z=q.Z(1.0);
+        const lip=pick.MouthXZ(scene,c,w,1.0,x,z);
+        const p=bm.Mat4Point(c.Projection(1920,1080),bm.V3(lip.x,lip.y,lip.z));
+        const mx=(1.0+p.x/p.w)*960.0;
+        const my=(1.0-p.y/p.w)*540.0;
+        const h=picker.CastXZ(scene,c,w,1.0,1920,1080,mx as int64,my as int64,x,z);
         Assert(h.zone=="face");
         var i:int32=0;
         while(i<scene.parts.Len()){
-            let part=scene.parts.Get(i);
+            const part=scene.parts.Get(i);
             if(part.material=="dressAK-74M_shoe.002"){
-                let skin=pose.meshes.Get(rig.Geometry(pose,part.geometry));
+                const skin=pose.meshes.Get(rig.Geometry(pose,part.geometry));
                 var j:int32=0;
                 var lx=0.0; var ly=1.0; var lz=0.0;
                 while(j<part.points.Len()){
@@ -74,11 +74,11 @@ fn main(){
                     if(v.y<ly){ly=v.y; lx=v.x; lz=v.z+z;}
                     j+=1;
                 }
-                let left=pose.names.Get(skin.joints.Get(part.points.Get(0)*4)).Contains(" L ");
+                const left=pose.names.Get(skin.joints.Get(part.points.Get(0)*4)).Contains(" L ");
                 var ax=q.rightX; var ay=q.rightY; var az=q.rightZ;
                 if(left){ax=q.leftX;ay=q.leftY;az=q.leftZ;}
-                let dx=lx-(ax as float64)/1000000.0;
-                let dz=lz-(az as float64)/1000000.0;
+                const dx=lx-(ax as float64)/1000000.0;
+                const dz=lz-(az as float64)/1000000.0;
                 Assert(dx*dx+dz*dz<0.25*0.25);
                 if(ay>170000){
                     minSwing=Math.Min(minSwing,ly);

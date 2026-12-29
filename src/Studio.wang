@@ -12,8 +12,8 @@ import "../../BlackEngine/src/physics/Water.wang" as water;
 import "../../BlackEngine/src/render/RenderDensity.wang" as density;
 @Version("1")
 
-let FaceSize:int32=1024;
-let FieldSize:int32=96;
+const FaceSize:int32=1024;
+const FieldSize:int32=96;
 
 pub fn DefaultDensity()->int32{return density.DefaultDensity();}
 pub fn ValidDensity(w:int64,h:int64,quality:int32)->bool{
@@ -29,7 +29,7 @@ pub class Targets {
 }
 
 pub fn Plan(width:int32,height:int32)->Targets {
-    let t=new Targets{valid:graph.Supported("rgba16f",width,height),width:width,height:height,
+    const t=new Targets{valid:graph.Supported("rgba16f",width,height),width:width,height:height,
         glowWidth:0,glowHeight:0,colorBytes:0};
     if(t.valid){
         t.glowWidth=(width+3)/4;
@@ -45,21 +45,21 @@ class Driver implements graph.Loader {
 }
 
 fn Gl(name:string)->ptr {
-    let p=desktop.Proc(name);
+    const p=desktop.Proc(name);
     if(Ptr.IsNull(p)){Panic("Studio requires desktop GL "+name);}
     return p;
 }
 
 fn Program(source:string)->gui.MeshShader {
-    let pre="#version 120\nvarying vec2 uv;\n";
-    let shader=gui.mesh_shader(pre+r#"void main(){uv=.5*gl_Vertex.xy+.5;gl_Position=gl_Vertex;}"#,pre+source);
+    const pre="#version 120\nvarying vec2 uv;\n";
+    const shader=gui.mesh_shader(pre+r#"void main(){uv=.5*gl_Vertex.xy+.5;gl_Position=gl_Vertex;}"#,pre+source);
     if(shader.error!=""){Panic("Studio shader "+shader.error);}
     return shader;
 }
 
 fn Sampler(shader:gui.MeshShader,name:string)->int64 {
-    let text=Ptr.ToCstr(name);
-    let loc=Ptr.CallI32(Gl("glGetUniformLocation"),shader.program.id,text);
+    const text=Ptr.ToCstr(name);
+    const loc=Ptr.CallI32(Gl("glGetUniformLocation"),shader.program.id,text);
     Ptr.Free(text);
     if(loc<0){Panic("Missing studio sampler "+name);}
     return loc;
@@ -82,12 +82,12 @@ pub class Lens {
 
 pub fn LensFor(c:camera.Camera,width:int32,height:int32)->Lens {
     Assert(width>0 && height>0);
-    let origin=c.Eye();
-    let forward=bm.V3Norm(bm.V3Sub(bm.V3(c.followX,c.focus,c.followZ),origin));
-    let right=bm.V3Norm(bm.V3Cross(forward,bm.V3(0.0,1.0,0.0)));
-    let up=bm.V3Cross(right,forward);
-    let span=Math.Tan(0.51/2.0);
-    let aspect=(width as float64)/(height as float64);
+    const origin=c.Eye();
+    const forward=bm.V3Norm(bm.V3Sub(bm.V3(c.followX,c.focus,c.followZ),origin));
+    const right=bm.V3Norm(bm.V3Cross(forward,bm.V3(0.0,1.0,0.0)));
+    const up=bm.V3Cross(right,forward);
+    const span=Math.Tan(0.51/2.0);
+    const aspect=(width as float64)/(height as float64);
     return new Lens{origin:origin,forward:forward,right:bm.V3Scale(right,span*aspect),up:bm.V3Scale(up,span),
         followX:c.followX,followZ:c.followZ,
         yaw:c.yaw,pitch:c.pitch,radius:c.radius,focus:c.focus,light:c.light};
@@ -227,7 +227,7 @@ pub class Pass {
     // Scene attachments may supersample. The display and UI never resize.
     pub fn Density(logicalW:int64,logicalH:int64,pixelW:int64,pixelH:int64,quality:int32,c:camera.Camera){
         if(!ValidDensity(logicalW,logicalH,quality)){Panic("Unsupported scene pixel density");}
-        let w=logicalW*quality;let h=logicalH*quality;
+        const w=logicalW*quality;const h=logicalH*quality;
         if(w>self.pool.limit || h>self.pool.limit){Panic("Scene exceeds the device texture size");}
         self.Resize(w as int32,h as int32,c);
         self.ratio=Math.Max(ScaleRatio(logicalW,pixelW,quality),ScaleRatio(logicalH,pixelH,quality));
@@ -237,12 +237,12 @@ pub class Pass {
     // the wave texture, camera-independent cube, shaders and animation.
     pub fn Resize(width:int32,height:int32,c:camera.Camera){
         if(width==self.targets.width && height==self.targets.height){return;}
-        let t=Plan(width,height);
+        const t=Plan(width,height);
         if(!t.valid){Panic("Unsupported drawable size");}
-        let pool=self.pool;
+        const pool=self.pool;
         Assert(!pool.TargetActive());
         Ptr.CallVoid(pool.read,0x8069,pool.scratch);
-        let previous=Ptr.LoadI32(pool.scratch);
+        const previous=Ptr.LoadI32(pool.scratch);
         for i in 0..3{
             var x=t.glowWidth;var y=t.glowHeight;
             if(i==0){x=width;y=height;}
@@ -270,15 +270,15 @@ pub class Pass {
         self.fieldAlpha=alpha;
         if(!self.fieldReady){ field.Invalidate(); }
         if(!field.Pack()){return;}
-        let bytes=field.width*field.height*4;
+        const bytes=field.width*field.height*4;
         var k:int32=0;
         while(k<bytes){
             Ptr.StoreI32(Ptr.Add(self.fieldBuffer,k as int64),WavePixel(field.pixels,k));
             k+=4;
         }
-        let pool=self.pool;
+        const pool=self.pool;
         Ptr.CallVoid(pool.read,0x8069,pool.scratch);
-        let previous=Ptr.LoadI32(pool.scratch);
+        const previous=Ptr.LoadI32(pool.scratch);
         Ptr.CallVoid(self.pushClient,1);
         Ptr.CallVoid(self.bindBuffer,0x88ec,0);
         Ptr.CallVoid(self.pixelStore,0x0cf5,4);
@@ -289,7 +289,7 @@ pub class Pass {
         Ptr.CallVoid(self.subImage,3553,0,field.left,field.top,field.width,field.height,6408,5121,self.fieldBuffer);
         Ptr.CallVoid(pool.bind,3553,previous);
         Ptr.CallVoid(self.popClient);
-        let error=Ptr.CallI32(pool.fault);
+        const error=Ptr.CallI32(pool.fault);
         if(error!=0){field.Invalidate();Panic("Water field upload failed "+ToString(error));}
         self.fieldReady=true;
         self.fieldBytes+=bytes as int64;
@@ -302,7 +302,7 @@ pub class Pass {
     }
 
     fn BindView(s:gui.MeshShader){
-        let l=self.lens;
+        const l=self.lens;
         gui.mesh_uniform(s,"eye",l.origin.x,l.origin.y,l.origin.z,l.radius);
         gui.mesh_uniform(s,"aim",l.forward.x,l.forward.y,l.forward.z,l.light as float64);
         gui.mesh_uniform(s,"side",l.right.x,l.right.y,l.right.z,0.0);
@@ -335,11 +335,11 @@ pub class Pass {
         Ptr.CallVoid(self.pushClient,2);
         // Separate viewport scope so the composite returns to the host viewport.
         Ptr.CallVoid(self.push,0x0800);
-        let t=self.targets;
+        const t=self.targets;
         Ptr.CallVoid(self.viewport,0,0,t.width,t.height);
         self.Flat();
         if(self.bakedLight!=self.lens.light){
-            let s=self.backdrop;
+            const s=self.backdrop;
             gui.begin_shader(s,self.blank);
             var face:int32=0;
             while(face<6){
@@ -371,7 +371,7 @@ pub class Pass {
         gui.mesh_uniform(self.ocean,"grid",self.fieldAlpha,ready,1.0/(FieldSize as float64),1.0/3.84);
         // Slot 3 is uploaded directly, not rendered into via the FBO.
         Ptr.CallVoid(self.pool.read,0x8069,self.pool.scratch);
-        let old=Ptr.LoadI32(self.pool.scratch);
+        const old=Ptr.LoadI32(self.pool.scratch);
         Ptr.CallVoid(self.pool.bind,3553,self.pool.Name(3));
         Ptr.CallVoid(self.pool.sampler,self.fieldSource,0);
         self.cube.Bind(1,self.skySource);
@@ -397,9 +397,9 @@ pub class Pass {
     pub fn Resolve(enabled:bool){
         self.Check(self.pool.EndTarget());
         self.Flat();
-        let t=self.targets;
-        let dx=1.0/(t.width as float64);
-        let dy=1.0/(t.height as float64);
+        const t=self.targets;
+        const dx=1.0/(t.width as float64);
+        const dy=1.0/(t.height as float64);
         var amount=0.0;
         var glow:int32=0;
         if(enabled){
@@ -436,10 +436,10 @@ pub class Pass {
 }
 
 pub fn New(width:int32,height:int32)->Pass{
-    let t=Plan(width,height);
+    const t=Plan(width,height);
     if(!t.valid){Panic("Invalid studio size");}
-    let loader=new Driver{};
-    let pool=graph.Open(loader,4);
+    const loader=new Driver{};
+    const pool=graph.Open(loader,4);
     if(!pool.ready || !pool.PrepareTargets(loader) ||
        !pool.Acquire(0,"rgba16f",width,height) ||
        !pool.Acquire(1,"rgba16f",t.glowWidth,t.glowHeight) ||
@@ -452,18 +452,18 @@ pub fn New(width:int32,height:int32)->Pass{
     // The graph's default sampling is nearest. Use linear filtering on these
     // privately leased targets for fractional FXAA and Gaussian offsets.
     Ptr.CallVoid(pool.read,0x8069,pool.scratch);
-    let previous=Ptr.LoadI32(pool.scratch);
+    const previous=Ptr.LoadI32(pool.scratch);
     for i in 0..4{
         Ptr.CallVoid(pool.bind,3553,pool.Name(i));
         Ptr.CallVoid(pool.parameter,3553,10241,9729);
         Ptr.CallVoid(pool.parameter,3553,10240,9729);
     }
     Ptr.CallVoid(pool.bind,3553,previous);
-    let bright=Program(Bright());
-    let blur=Program(Blur());
-    let composite=Program(Composite());
-    let ocean=Program(set.Ocean());
-    let fieldBuffer=Ptr.Alloc(4*FieldSize*FieldSize);
+    const bright=Program(Bright());
+    const blur=Program(Blur());
+    const composite=Program(Composite());
+    const ocean=Program(set.Ocean());
+    const fieldBuffer=Ptr.Alloc(4*FieldSize*FieldSize);
     if(Ptr.IsNull(fieldBuffer)){Panic("Water upload allocation failed");}
     return new Pass{ratio:1.0,targets:t,pool:pool,blank:gui.blank(),backdrop:Program(set.Backdrop()),
         lens:LensFor(camera.New(),width,height),cube:sky.New(FaceSize),bakedLight:-1,environmentBuilds:0,

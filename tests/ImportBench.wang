@@ -13,28 +13,28 @@ fn Parse(data:bytes,compact:bool)->fbx.Document {
 fn Measure(data:bytes,compact:bool,round:int32)->mesh.Mesh {
     var reader="Read";
     if(compact){reader="ReadMesh";}
-    let start=gui.micros();
-    let doc=Parse(data,compact);
-    let parsed=gui.micros();
+    const start=gui.micros();
+    const doc=Parse(data,compact);
+    const parsed=gui.micros();
     if(!doc.ok){Panic(reader+" "+doc.error);}
-    let result=mesh.Read(doc);
-    let built=gui.micros();
+    const result=mesh.Read(doc);
+    const built=gui.micros();
     if(!result.ok){Panic(reader+" mesh "+result.error);}
     Assert(parsed>=start && built>=parsed);
-    let parseMs=((parsed-start) as float64)/1000.0;
-    let meshMs=((built-parsed) as float64)/1000.0;
+    const parseMs=((parsed-start) as float64)/1000.0;
+    const meshMs=((built-parsed) as float64)/1000.0;
 
     var arrays:int64=0;
     var arrayBytes:int64=0;
     // Virtual root is included in node count. Exclude raw embedded blobs.
-    let nodes=doc.nodes.Len();
+    const nodes=doc.nodes.Len();
     var i:int32=0;
     while(i<nodes){
-        let props=doc.nodes.Get(i).props;
+        const props=doc.nodes.Get(i).props;
         var j:int32=0;
         while(j<props.Len()){
-            let prop=props.Get(j);
-            let k=prop.kind;
+            const prop=props.Get(j);
+            const k=prop.kind;
             if(k==98 || k==99 || k==100 || k==102 || k==105 || k==108){
                 arrays+=1;
                 arrayBytes+=prop.raw.Len() as int64;
@@ -63,12 +63,12 @@ fn Compare(reference:mesh.Mesh,sample:mesh.Mesh){
     Assert(reference.parts.Len()>0 && reference.parts.Len()==sample.parts.Len());
     var i:int32=0;
     while(i<reference.parts.Len()){
-        let a=reference.parts.Get(i);
-        let b=sample.parts.Get(i);
+        const a=reference.parts.Get(i);
+        const b=sample.parts.Get(i);
         if(a.geometry!=b.geometry || a.material!=b.material || a.texture!=b.texture){
             Panic("Mesh material or geometry mismatch part={i}");
         }
-        let n=a.points.Len();
+        const n=a.points.Len();
         Assert(n%3==0 && b.points.Len()==n);
         var j:int32=0;
         while(j<n){
@@ -83,13 +83,13 @@ fn Compare(reference:mesh.Mesh,sample:mesh.Mesh){
 }
 
 fn main(){
-    let data=Sys.FsReadByteBuf("build/art/FBX/ofFISHul.fbx");
+    const data=Sys.FsReadByteBuf("build/art/FBX/ofFISHul.fbx");
     if(data.Len()==0){Panic("Missing build/art/FBX/ofFISHul.fbx");}
-    let reference=Measure(data,false,1);
+    const reference=Measure(data,false,1);
     Compare(reference,Measure(data,true,1));
     Compare(reference,Measure(data,true,2));
     Compare(reference,Measure(data,false,2));
-    let parts=reference.parts.Len();
+    const parts=reference.parts.Len();
     var triangles:int64=0;
     var i:int32=0;
     while(i<parts){

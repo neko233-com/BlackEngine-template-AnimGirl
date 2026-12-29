@@ -3,31 +3,31 @@ import "../src/Cloth.wang" as cloth;
 
 @Test
 fn ReplayAndInterpolation() {
-    let a = cloth.New();
-    let b = cloth.New();
+    const a = cloth.New();
+    const b = cloth.New();
     AssertEq(cloth.OffsetX(a, 0, 1.0), 0.0);
     cloth.Step(a, 0);
     AssertEq(cloth.Hash(a), cloth.Hash(b));
     cloth.Step(a, 8);
     cloth.Step(b, 7);
-    let x = cloth.OffsetX(b, 4, 1.0);
-    let y = cloth.OffsetY(b, 4, 1.0);
-    let z = cloth.OffsetZ(b, 4, 1.0);
+    const x = cloth.OffsetX(b, 4, 1.0);
+    const y = cloth.OffsetY(b, 4, 1.0);
+    const z = cloth.OffsetZ(b, 4, 1.0);
     cloth.Step(b, 1);
     AssertEq(a.tick, 8);
     AssertEq(cloth.Hash(a), cloth.Hash(b));
     AssertEq(cloth.OffsetX(a, 4, 0.0), x);
     AssertEq(cloth.OffsetY(a, 4, 0.0), y);
     AssertEq(cloth.OffsetZ(a, 4, 0.0), z);
-    let mid = cloth.OffsetX(a, 4, 0.5);
+    const mid = cloth.OffsetX(a, 4, 0.5);
     Assert(Math.Abs(mid*2.0-x-cloth.OffsetX(a, 4, 1.0)) < 0.000001);
     Assert(Math.Abs(x)+Math.Abs(y)+Math.Abs(z) > 0.001);
 }
 
 @Test
 fn ThighPenetrationAndStretch() {
-    let w = cloth.New();
-    let p = w.hem.Get(0);
+    const w = cloth.New();
+    const p = w.hem.Get(0);
     p.x = 86000;
     p.z = 0;
     p.oldX = p.x;

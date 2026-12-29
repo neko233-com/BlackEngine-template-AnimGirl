@@ -3,26 +3,26 @@ import "../../BlackEngine/packages/asset-library/src/Fbx.wang" as fbx;
 @Version("1")
 
 fn main(){
-    let f=stream.Open("build/art/FBX/ofFISHul.fbx");
+    const f=stream.Open("build/art/FBX/ofFISHul.fbx");
     if(!f.ok){Panic(f.error);}
-    let roots=f.Roots();
+    const roots=f.Roots();
     if(!roots.ok){Panic(roots.error);}
     var i:int32=0;
     var count:int32=0;
     var size:int64=0;
     while(i<roots.entries.Len()){
-        let e=roots.entries.Get(i);
+        const e=roots.entries.Get(i);
         i+=1;
         if(e.name!="Objects"){continue;}
-        let objects=f.Children(e);
+        const objects=f.Children(e);
         if(!objects.ok){Panic(objects.error);}
         count=objects.entries.Len();
         var j:int32=0;
         while(j<count){
-            let obj=objects.entries.Get(j);
+            const obj=objects.entries.Get(j);
             j+=1;
             if(obj.name!="Geometry"){continue;}
-            let doc=f.Decode(obj);
+            const doc=f.Decode(obj);
             if(!doc.ok){Panic(doc.error);}
             if(fbx.Child(doc,1,"PolygonVertexIndex")<0){continue;}
             Assert(fbx.Child(doc,1,"Vertices")>0);

@@ -31,7 +31,7 @@ fn Cue(lang:int32,id:int64,answer:string)->string {
 }
 
 fn Track(name:string,a:int64,b:int64,c:int64,d:int64,e:int64,f:int64)->time.Track {
-    let t:List<int64> = List.New(); let v:List<int64> = List.New();
+    const t:List<int64> = List.New(); const v:List<int64> = List.New();
     t.Push(0); t.Push(2450); t.Push(4700); t.Push(6950); t.Push(9600); t.Push(12800);
     v.Push(a); v.Push(b); v.Push(c); v.Push(d); v.Push(e); v.Push(f);
     return time.TrackNew(name,t,v);
@@ -69,21 +69,21 @@ pub class Story {
             return;
         }
         time.TimelineAdvanceWithEvents(self.state,self.cues,ms);
-        let at=self.state.time_ms;
-        let k=self.distance.keys;
+        const at=self.state.time_ms;
+        const k=self.distance.keys;
         var i:int32=1;
         while(i<k.Len()-1 && k.Get(i).time_ms<at){i+=1;}
-        let start=k.Get(i-1).time_ms;
-        let span=k.Get(i).time_ms-start;
-        let u=(at-start)*10000/span;
-        let sample=start+span*u*u*(30000-2*u)/1000000000000;
+        const start=k.Get(i-1).time_ms;
+        const span=k.Get(i).time_ms-start;
+        const u=(at-start)*10000/span;
+        const sample=start+span*u*u*(30000-2*u)/1000000000000;
         self.radius=time.FromFixed(time.TrackSample(self.distance,sample));
         self.focus=time.FromFixed(time.TrackSample(self.height,sample));
         self.yaw=time.FromFixed(time.TrackSample(self.turn,sample));
         self.lean=time.FromFixed(time.TrackSample(self.tilt,sample));
-        let id=time.EventSample(self.cues,at);
+        const id=time.EventSample(self.cues,at);
         if(self.ttl<=0){
-            let msg=Cue(self.lang,id,self.answer);
+            const msg=Cue(self.lang,id,self.answer);
             if(self.line!=msg){self.age=0;}
             self.line=msg;
         }
@@ -93,16 +93,16 @@ pub class Story {
 }
 
 pub fn New(language:string)->Story{
-    let s=language.ToLower().Replace("_","-");
+    const s=language.ToLower().Replace("_","-");
     var lang:int32=0;
     if(s=="zh" || s.StartsWith("zh-")){
         lang=1;
         if(s.Contains("hant") || s.Contains("-tw") || s.Contains("-mo") || s.Contains("-hk")){lang=2;}
     }
-    let times:List<int64> = List.New(); let ids:List<int64> = List.New();
+    const times:List<int64> = List.New(); const ids:List<int64> = List.New();
     times.Push(0);times.Push(3200);times.Push(5600);times.Push(8900);times.Push(11900);
     ids.Push(1);ids.Push(2);ids.Push(3);ids.Push(4);ids.Push(0);
-    let cues=time.EventTrackNew(times,ids);
+    const cues=time.EventTrackNew(times,ids);
     Assert(cues.ok);
     return new Story{state:time.TimelineStateNew(12800,false,1000),cues:cues,
         distance:Track("dolly",3780,1480,1060,1450,1160,3780),

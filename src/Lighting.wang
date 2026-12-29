@@ -12,7 +12,7 @@ pub class Sun {
         var x= -0.67;var y=0.66;var z=0.54;
         if(preset==1){x=0.88;y=0.44;z=0.40;}
         if(preset==2){x= -0.55;y=0.38;z= -0.72;}
-        let a=Math.Cos(angle);let b=Math.Sin(angle);
+        const a=Math.Cos(angle);const b=Math.Sin(angle);
         Assert(self.key.NormalizeInto(a*x+b*z,y,a*z-b*x));
         Assert(self.right.NormalizeInto(self.key.z,0.0,-self.key.x));
         Assert(self.up.NormalizeInto(self.key.y*self.right.z,

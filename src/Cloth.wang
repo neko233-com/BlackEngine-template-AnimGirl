@@ -2,10 +2,10 @@
 // waist. The shader interpolates between this ring and its pinned waist.
 @Version("1")
 
-let Q: int64 = 1000000;
-let DROP: int64 = 230000;
-let LEG_X: int64 = 86000;
-let LEG_RADIUS: int64 = 85000;
+const Q: int64 = 1000000;
+const DROP: int64 = 230000;
+const LEG_X: int64 = 86000;
+const LEG_RADIUS: int64 = 85000;
 
 pub class Particle {
     x:int64; y:int64; z:int64;
@@ -32,7 +32,7 @@ pub class World {
 }
 
 fn Cosine(index:int32)->int64 {
-    let i = index%16;
+    const i = index%16;
     if (i==0) { return Q; }
     if (i==1 || i==15) { return 923880; }
     if (i==2 || i==14) { return 707107; }
@@ -49,15 +49,15 @@ fn Norm2(x:int64,y:int64,z:int64)->int64 {
 }
 
 pub fn New()->World {
-    let w = new World { tick:0, hem:List.New() };
+    const w = new World { tick:0, hem:List.New() };
     var i:int32 = 0;
     while (i<16) {
-        let x = 220000*Cosine(i)/Q;
-        let z = 220000*Cosine(i+12)/Q;
-        let ax = 145000*Cosine(i)/Q;
-        let az = 145000*Cosine(i+12)/Q;
-        let nextX = 220000*Cosine(i+1)/Q;
-        let nextZ = 220000*Cosine(i+13)/Q;
+        const x = 220000*Cosine(i)/Q;
+        const z = 220000*Cosine(i+12)/Q;
+        const ax = 145000*Cosine(i)/Q;
+        const az = 145000*Cosine(i+12)/Q;
+        const nextX = 220000*Cosine(i+1)/Q;
+        const nextZ = 220000*Cosine(i+13)/Q;
         w.hem.Push(new Particle {
             x:x, y:-DROP, z:z, oldX:x, oldY:-DROP, oldZ:z,
             restX:x, restZ:z, pinX:ax, pinZ:az,
@@ -70,39 +70,39 @@ pub fn New()->World {
 
 // Deterministic gusts. The per-panel phase prevents rigid translation.
 fn Wave(tick:int64,quarter:int64)->int64 {
-    let phase = tick%(quarter*4);
+    const phase = tick%(quarter*4);
     if (phase<quarter*2) { return phase-quarter; }
     return quarter*3-phase;
 }
 
 fn Integrate(p:Particle,tick:int64,index:int64) {
-    let gust = Wave(tick+index,14);
-    let windX = 28*Wave(tick+54,47) + 24*gust;
-    let windZ = 17*Wave(tick+20,33) - 14*gust;
+    const gust = Wave(tick+index,14);
+    const windX = 28*Wave(tick+54,47) + 24*gust;
+    const windZ = 17*Wave(tick+20,33) - 14*gust;
     // Damped Verlet with gravity at 60 Hz and weak bending toward rest.
-    let vx = (p.x-p.oldX)*95/100 + windX + (p.restX-p.x)/26;
-    let vy = (p.y-p.oldY)*95/100 - 2725 + 25*gust;
-    let vz = (p.z-p.oldZ)*95/100 + windZ + (p.restZ-p.z)/26;
+    const vx = (p.x-p.oldX)*95/100 + windX + (p.restX-p.x)/26;
+    const vy = (p.y-p.oldY)*95/100 - 2725 + 25*gust;
+    const vz = (p.z-p.oldZ)*95/100 + windZ + (p.restZ-p.z)/26;
     p.Advance(vx,vy,vz);
 }
 
 // Project distances with 2*r²/(r²+d²) as a first-order r/d estimate.
 // The waist is fixed, whereas each hem edge shares its correction equally.
 fn Constrain(p:Particle,n:Particle) {
-    let tx = p.x-p.pinX;
-    let tz = p.z-p.pinZ;
-    let t2 = Norm2(tx,p.y,tz);
-    let error = p.tether2-t2;
-    let total = p.tether2+t2;
+    const tx = p.x-p.pinX;
+    const tz = p.z-p.pinZ;
+    const t2 = Norm2(tx,p.y,tz);
+    const error = p.tether2-t2;
+    const total = p.tether2+t2;
     p.Move(tx*error/total,p.y*error/total,tz*error/total);
-    let x = n.x-p.x;
-    let y = n.y-p.y;
-    let z = n.z-p.z;
-    let d2 = Norm2(x,y,z);
-    let div = 2*(d2+p.edge2);
-    let dx = x*(d2-p.edge2)/div;
-    let dy = y*(d2-p.edge2)/div;
-    let dz = z*(d2-p.edge2)/div;
+    const x = n.x-p.x;
+    const y = n.y-p.y;
+    const z = n.z-p.z;
+    const d2 = Norm2(x,y,z);
+    const div = 2*(d2+p.edge2);
+    const dx = x*(d2-p.edge2)/div;
+    const dy = y*(d2-p.edge2)/div;
+    const dz = z*(d2-p.edge2)/div;
     p.Move(dx,dy,dz);
     n.Move(-dx,-dy,-dz);
 }
@@ -113,9 +113,9 @@ fn Leg(p:Particle)->int64 {
 }
 
 fn Collide(p:Particle) {
-    let axis = Leg(p);
-    let x = p.x-axis;
-    let d2 = x*x+p.z*p.z;
+    const axis = Leg(p);
+    const x = p.x-axis;
+    const d2 = x*x+p.z*p.z;
     if (d2>=LEG_RADIUS*LEG_RADIUS) { return; }
     if (d2==0) {
         if (axis>0) { p.Move(LEG_RADIUS,0,0); }
@@ -123,7 +123,7 @@ fn Collide(p:Particle) {
         return;
     }
     // Extra root precision bounds the correction even very near the axis.
-    let scaled = d2*100000000;
+    const scaled = d2*100000000;
     var d = LEG_RADIUS*10000;
     var next = (d+scaled/d)/2;
     while (next<d) {
@@ -165,7 +165,7 @@ pub fn Step(w:World,dt_ticks:int64) {
 pub fn ClearOfLegs(w:World)->bool {
     var i:int32 = 0;
     while (i<16) {
-        let p = w.hem.Get(i);
+        const p = w.hem.Get(i);
         if (Norm2(p.x-Leg(p),0,p.z)<LEG_RADIUS*LEG_RADIUS) { return false; }
         i+=1;
     }
@@ -180,8 +180,8 @@ pub fn WithinStrain(w:World,perMille:int64)->bool {
     Assert(perMille>=0 && perMille<=1000);
     var i:int32 = 0;
     while (i<16) {
-        let p = w.hem.Get(i);
-        let n = w.hem.Get((i+1)%16);
+        const p = w.hem.Get(i);
+        const n = w.hem.Get((i+1)%16);
         if (!Within(Norm2(p.x-p.pinX,p.y,p.z-p.pinZ),p.tether2,perMille)) { return false; }
         if (!Within(Norm2(n.x-p.x,n.y-p.y,n.z-p.z),p.edge2,perMille)) { return false; }
         i+=1;
@@ -197,7 +197,7 @@ pub fn Hash(w:World)->int64 {
     var h = Mix(17,w.tick);
     var i:int32 = 0;
     while (i<16) {
-        let p = w.hem.Get(i);
+        const p = w.hem.Get(i);
         h = Mix(Mix(Mix(h,p.x),p.y),p.z);
         h = Mix(Mix(Mix(h,p.oldX),p.oldY),p.oldZ);
         i+=1;
@@ -207,22 +207,22 @@ pub fn Hash(w:World)->int64 {
 
 // Float conversion is confined to render interpolation.
 fn Offset(prev:int64,current:int64,rest:int64,alpha:float64)->float64 {
-    let start = prev-rest;
-    let delta = current-prev;
+    const start = prev-rest;
+    const delta = current-prev;
     return (start as float64 + (delta as float64)*alpha)/1000000.0;
 }
 
 pub fn OffsetX(w:World,i:int32,alpha:float64)->float64 {
-    let p = w.hem.Get(i);
+    const p = w.hem.Get(i);
     return Offset(p.oldX,p.x,p.restX,alpha);
 }
 
 pub fn OffsetY(w:World,i:int32,alpha:float64)->float64 {
-    let p = w.hem.Get(i);
+    const p = w.hem.Get(i);
     return Offset(p.oldY,p.y,-DROP,alpha);
 }
 
 pub fn OffsetZ(w:World,i:int32,alpha:float64)->float64 {
-    let p = w.hem.Get(i);
+    const p = w.hem.Get(i);
     return Offset(p.oldZ,p.z,p.restZ,alpha);
 }

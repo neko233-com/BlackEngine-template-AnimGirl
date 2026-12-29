@@ -6,19 +6,19 @@ import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
 @Version("1")
 
 fn main(){
-    let args=Os.Args();
+    const args=Os.Args();
     var root="build/art";
     if(args.Len()>0){ root=args.Get(0); }
-    let wear=mesh.Read(fbx.Read(Sys.FsReadByteBuf(root+"/skirt/ofFISHu111l.fbx")));
+    const wear=mesh.Read(fbx.Read(Sys.FsReadByteBuf(root+"/skirt/ofFISHu111l.fbx")));
     Assert(wear.ok && wear.parts.Len()==1 && wear.parts.Get(0).points.Len()==6756);
     Assert(wear.parts.Get(0).texture=="wear006_z2_wear.png");
     Assert(Sys.FsReadByteBuf(root+"/skirt/ofFISHu111l.fbm/wear006_z2_wear.png").Len()>0);
-    let scene=model.Load(root);
-    let pose=scene.pose;
-    let parts=scene.parts.Len();
-    let palette=pose.matrices.Len()/16;
+    const scene=model.Load(root);
+    const pose=scene.pose;
+    const parts=scene.parts.Len();
+    const palette=pose.matrices.Len()/16;
     Assert(parts==30 && scene.triangles==100462 && palette==251 && pose.duration==2.0);
-    let saved:List<float64> = List.New();
+    const saved:List<float64> = List.New();
     var i:int32=0;
     while(i<pose.matrices.Len()){ saved.Push(pose.matrices.Get(i)); i+=1; }
     rig.Sample(pose,pose.duration);
@@ -33,18 +33,18 @@ fn main(){
     var eyes:int32=0;
     var sclera=false;
     var skirt=false;
-    let textures:Map<string,int32> = Map.New();
+    const textures:Map<string,int32> = Map.New();
     var unique:int32=0;
     var low=100.0; var high= -100.0;
     i=0;
     while(i<parts) {
-        let p=scene.parts.Get(i);
-        let skin=pose.meshes.Get(rig.Geometry(pose,p.geometry));
+        const p=scene.parts.Get(i);
+        const skin=pose.meshes.Get(rig.Geometry(pose,p.geometry));
         Assert(!p.material.StartsWith("CM3D2_Outline") && !p.material.StartsWith("HIDDEN_SLOT"));
         Assert(p.positions.Len()==p.points.Len()*3 && p.uv.Len()==p.points.Len()*2);
-        let joints:Map<int32,int32> = Map.New();
+        const joints:Map<int32,int32> = Map.New();
         if(!textures.Has(p.texture)){
-            let bytes=Sys.FsReadByteBuf(p.texture);
+            const bytes=Sys.FsReadByteBuf(p.texture);
             Assert(bytes.Len()>24 && bytes[0]==137 && bytes[1]==80 && bytes[2]==78 && bytes[3]==71);
             textures.Set(p.texture,1);
             unique+=1;
@@ -55,9 +55,9 @@ fn main(){
         while(j<p.points.Len()){
             var k:int32=0;
             while(k<4) {
-                let idx=p.points.Get(j)*4+k;
+                const idx=p.points.Get(j)*4+k;
                 if(skin.weights.Get(idx)<=0.0){ break; }
-                let slot=skin.joints.Get(idx);
+                const slot=skin.joints.Get(idx);
                 if(!joints.Has(slot)){
                     joints.Set(slot,1);
                     var m=slot*16;
@@ -68,9 +68,9 @@ fn main(){
                 }
                 k+=1;
             }
-            let nx=p.normals.Get(j*3); let ny=p.normals.Get(j*3+1); let nz=p.normals.Get(j*3+2);
+            const nx=p.normals.Get(j*3); const ny=p.normals.Get(j*3+1); const nz=p.normals.Get(j*3+2);
             Assert(Math.Abs(nx*nx+ny*ny+nz*nz-1.0)<0.00001);
-            let x=p.positions.Get(j*3); let y=p.positions.Get(j*3+1); let z=p.positions.Get(j*3+2);
+            const x=p.positions.Get(j*3); const y=p.positions.Get(j*3+1); const z=p.positions.Get(j*3+2);
             a=Math.Min(a,x); b=Math.Min(b,y); c=Math.Min(c,z);
             d=Math.Max(d,x); e=Math.Max(e,y); f=Math.Max(f,z);
             j+=1;

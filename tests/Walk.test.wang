@@ -3,14 +3,14 @@ import "../src/Walk.wang" as walk;
 
 @Test
 fn footfalls_and_replay(){
-    let a=walk.New(); let b=walk.New();
+    const a=walk.New(); const b=walk.New();
     Assert(!a.Key("?") && !a.Tick() && a.X(1.0)==0.0);
     Assert(a.Key("d") && a.Key("W"));
     Assert(b.Key("d") && b.Key("W"));
     var i:int64=1;
     var events:int64=0;
     while(i<=72){
-        let foot=a.Tick();
+        const foot=a.Tick();
         Assert(foot==b.Tick());
         Assert(foot==(i%18==0));
         Assert(a.leftX==b.leftX && a.rightZ==b.rightZ && a.leftY==b.leftY);
@@ -27,7 +27,7 @@ fn footfalls_and_replay(){
 
 @Test
 fn queue_and_stage_limits(){
-    let m=walk.New();
+    const m=walk.New();
     var i:int32=0;
     while(i<8){ Assert(m.Key("a")); i+=1; }
     Assert(!m.Key("s"));
@@ -41,14 +41,14 @@ fn queue_and_stage_limits(){
 }
 @Test
 fn chain_carries_velocity_and_phase(){
-    let m=walk.New();
+    const m=walk.New();
     Assert(m.Key("d") && m.Key("d") && m.Key("d"));
     var prev:int64=0;
     var i:int64=0;
     while(i<108){
-        let contact=m.Tick(); i+=1;
+        const contact=m.Tick(); i+=1;
         Assert(contact==(i%18==0));
-        let speed=m.x-prev;
+        const speed=m.x-prev;
         if(i>=33 && i<=75){ Assert(speed>4500 && speed<6500); }
         if(i==36 || i==72){
             Assert(m.Strength(1.0)>0.5 && m.wave>0);
@@ -64,12 +64,12 @@ fn chain_carries_velocity_and_phase(){
 
 @Test
 fn fast_turn_and_cancel(){
-    let m=walk.New();
+    const m=walk.New();
     Assert(!m.Queue("!",true));
     Assert(m.Queue("a",true) && m.Key("w") && m.Queue("s",true));
     var i:int64=0;
     while(i<60){
-        let foot=m.Tick();i+=1;
+        const foot=m.Tick();i+=1;
         Assert(foot==(i==12 || i==24 || i==42 || i==60));
         if(i==6){Assert(m.rightY>190000 && Math.Sin(m.Phase(1.0))< -0.99);}
         if(i==24){Assert(m.x== -200000 && m.z==0 && m.Strength(1.0)>0.5);}
@@ -82,14 +82,14 @@ fn fast_turn_and_cancel(){
 
 @Test
 fn late_input_and_reverse(){
-    let m=walk.New();
+    const m=walk.New();
     Assert(m.Key("d"));
     var i:int64=0;
     while(i<96){
         if(i==21){Assert(m.Key("d") && m.Queue("a",true));}
-        let before=m.x;
+        const before=m.x;
         m.Tick(); i+=1;
-        let speed=m.x-before;
+        const speed=m.x-before;
         Assert(speed<14000 && speed> -14000);
         if(i==36 || i==37){ Assert(speed>4000); }
         if(i==72){ Assert(m.x==400000 && speed<800); }

@@ -4,14 +4,14 @@ import "../src/Bubble.wang" as bubble;
 
 @Test
 fn KeysMapToTheSameButtonsAtScaledSizes(){
-    let bar=hud.Model("en");
-    let keys="qebnvx12lft ";
+    const bar=hud.Model("en");
+    const keys="qebnvx12lft ";
     var i:int32=0;
     while(i<12){
-        let b=bar.buttons.Get(i);
-        let x=b.x+74;
-        let y=b.y+28;
-        let key=bar.Hit(1920,1080,x,y);
+        const b=bar.buttons.Get(i);
+        const x=b.x+74;
+        const y=b.y+28;
+        const key=bar.Hit(1920,1080,x,y);
         Assert(key.Len()==1 && key.AsBytes()[0]==keys.AsBytes()[i]);
         i+=1;
     }
@@ -22,13 +22,13 @@ fn KeysMapToTheSameButtonsAtScaledSizes(){
 }
 
 fn CheckSize(width:int64,height:int64){
-    let bar=hud.Model("en");
-    let keys="qebnvx12lft ";
+    const bar=hud.Model("en");
+    const keys="qebnvx12lft ";
     var i:int32=0;
     while(i<12){
-        let x=bar.ButtonX(width,height,i);
-        let y=bar.ButtonY(width,height,i);
-        let key=bar.Hit(width,height,x,y);
+        const x=bar.ButtonX(width,height,i);
+        const y=bar.ButtonY(width,height,i);
+        const key=bar.Hit(width,height,x,y);
         Assert(key.Len()==1 && key.AsBytes()[0]==keys.AsBytes()[i]);
         i+=1;
     }
@@ -49,9 +49,9 @@ fn LogicalPointInputsMatchResponsiveAnchors(){
 fn CheckQuality(width:int64,height:int64,bar:hud.Layout){
     var i:int32=13;
     while(i<=15){
-        let x=bar.ButtonX(width,height,i);
-        let y=bar.ButtonY(width,height,i);
-        let expected="quality"+ToString(i-12);
+        const x=bar.ButtonX(width,height,i);
+        const y=bar.ButtonY(width,height,i);
+        const expected="quality"+ToString(i-12);
         Assert(x>width/2 && x<width && y>0 && y<height/2);
         AssertEq(bar.Hit(width,height,x,y),expected);
         AssertEq(bar.Hit(width,height,x-5,y+5),expected);
@@ -61,7 +61,7 @@ fn CheckQuality(width:int64,height:int64,bar:hud.Layout){
 
 @Test
 fn QualityButtonsRemainAccessibleWhenResizingAndFolding(){
-    let bar=hud.Model("zh-CN");
+    const bar=hud.Model("zh-CN");
     CheckQuality(1920,1080,bar);
     CheckQuality(1152,648,bar);
     AssertEq(bar.Hit(1152,648,bar.ButtonX(1152,648,12),bar.ButtonY(1152,648,12)),"fold");
@@ -75,17 +75,17 @@ fn QualityButtonsRemainAccessibleWhenResizingAndFolding(){
 
 @Test
 fn SpeechPlacementUsesLogicalPoints(){
-    let b=bubble.Place(960,540,328,0.45,0.34,1.12);
-    let extent=195.0*b.scale;
+    const b=bubble.Place(960,540,328,0.45,0.34,1.12);
+    const extent=195.0*b.scale;
     Assert(b.scale>=0.93 && b.x-extent>=0.0 && b.x+extent<=960.0);
     Assert(b.side<0.0 && b.x>432.0);
-    let narrow=bubble.Place(640,480,270,0.82,0.18,0.92);
+    const narrow=bubble.Place(640,480,270,0.82,0.18,0.92);
     Assert(narrow.x-166.0*narrow.scale>=0.0 && narrow.y>96.0 && narrow.side>0.0);
 }
 
 @Test
 fn PerformanceFoldConsumesClick(){
-    let bar=hud.Model("zh-CN");
+    const bar=hud.Model("zh-CN");
     AssertEq(bar.Hit(1920,1080,100,59),"panel");
     AssertEq(bar.Hit(1920,1080,1490,59),"");
     AssertEq(bar.Hit(1920,1080,1550,59),"panel");
@@ -98,18 +98,18 @@ fn PerformanceFoldConsumesClick(){
 
 @Test
 fn EachHudGlyphHasAnIsolatedAtlasRegion(){
-    let a=hud.AtlasOrigin(0);
-    let b=hud.AtlasOrigin(1);
-    let last=hud.AtlasOrigin(71);
+    const a=hud.AtlasOrigin(0);
+    const b=hud.AtlasOrigin(1);
+    const last=hud.AtlasOrigin(71);
     Assert(a.x+96<b.x && a.y==b.y);
     Assert(last.x+96<256 && last.y+24<1152);
 }
 
 @Test
 fn LocaleActionAndTelemetry(){
-    let a=hud.Model("zh-CN");
-    let b=hud.Model("zh_Hant_HK");
-    let c=hud.Model("fr");
+    const a=hud.Model("zh-CN");
+    const b=hud.Model("zh_Hant_HK");
+    const c=hud.Model("fr");
     AssertEq(a.Name("t"),"近景");
     AssertEq(b.Name("1"),"全身");
     AssertEq(b.Name("n"),"點頭");

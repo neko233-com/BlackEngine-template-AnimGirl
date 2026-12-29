@@ -4,11 +4,11 @@ import checksum;
 @Version("1")
 
 fn main(){
-    let scene=model.Load("build/art");
-    let g=trace.New(640);
+    const scene=model.Load("build/art");
+    const g=trace.New(640);
     var i:int32=0;
     while(i<scene.parts.Len()){
-        let p=scene.parts.Get(i);
+        const p=scene.parts.Get(i);
         var j:int32=0;
         while(j<p.positions.Len()){
             g.Add(p.positions.Get(j),p.positions.Get(j+1),p.positions.Get(j+2),
@@ -17,8 +17,8 @@ fn main(){
         }
         i+=1;
     }
-    let start=Time.NowMs();
-    let data=g.Bake();
+    const start=Time.NowMs();
+    const data=g.Bake();
     Assert(data.Len()==scene.triangles*6);
     var ao:int64=0; var key:int64=0;
     i=0;

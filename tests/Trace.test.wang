@@ -2,7 +2,7 @@ import "../src/Trace.wang" as trace;
 @Version("1")
 @Test
 fn forward_ray_intersects_only_the_inside_of_a_triangle(){
-    let b=trace.New(8);
+    const b=trace.New(8);
     b.Add(0.0,1.0,0.0,0.0,0.0,1.0);
     b.Add(0.3,1.0,0.0,0.0,0.0,1.0);
     b.Add(0.0,1.0,0.1,0.0,0.0,1.0);

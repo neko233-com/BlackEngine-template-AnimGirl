@@ -4,16 +4,16 @@ import "../../BlackEngine/src/core/Bmath.wang" as bm;
 
 @Test
 fn frame_body_and_portrait() {
-    let c=cam.New();
-    let vp=c.Projection(1920,1080);
-    let foot=bm.Mat4Point(vp,bm.V3(0.0,0.0,0.0));
-    let head=bm.Mat4Point(vp,bm.V3(0.0,1.75,0.0));
+    const c=cam.New();
+    const vp=c.Projection(1920,1080);
+    const foot=bm.Mat4Point(vp,bm.V3(0.0,0.0,0.0));
+    const head=bm.Mat4Point(vp,bm.V3(0.0,1.75,0.0));
     Assert(foot.w>0.0 && foot.y/foot.w> -1.0 && foot.y/foot.w< -0.78);
     Assert(head.y/head.w<1.0 && head.y/head.w>0.78);
     c.Key("2");
-    let close=c.Projection(1920,1080);
-    let face=bm.Mat4Point(close,bm.V3(0.0,1.57,0.0));
-    let crown=bm.Mat4Point(close,bm.V3(0.0,1.76,0.03));
+    const close=c.Projection(1920,1080);
+    const face=bm.Mat4Point(close,bm.V3(0.0,1.57,0.0));
+    const crown=bm.Mat4Point(close,bm.V3(0.0,1.76,0.03));
     Assert(face.y/face.w>0.10 && face.y/face.w<0.21 && face.w<head.w);
     Assert(crown.y/crown.w>0.74 && crown.y/crown.w<0.93);
     c.Orbit(800,9000,90);
@@ -24,17 +24,17 @@ fn frame_body_and_portrait() {
 
 @Test
 fn water_view_leaves_headroom_and_visible_ripples(){
-    let c=cam.New();c.WaterView();
-    let vp=c.Projection(1920,1080);
-    let boot=bm.Mat4Point(vp,bm.V3(0.26,0.0,0.26));
-    let crown=bm.Mat4Point(vp,bm.V3(0.0,1.76,0.03));
+    const c=cam.New();c.WaterView();
+    const vp=c.Projection(1920,1080);
+    const boot=bm.Mat4Point(vp,bm.V3(0.26,0.0,0.26));
+    const crown=bm.Mat4Point(vp,bm.V3(0.0,1.76,0.03));
     Assert(boot.y/boot.w> -0.90 && boot.y/boot.w< -0.64);
     Assert(crown.y/crown.w<0.95 && crown.y/crown.w>0.75);
 }
 
 @Test
 fn separate_click_from_drag(){
-    let p=cam.Mouse();
+    const p=cam.Mouse();
     AssertEq(p.Event(514,10,10),0);
     AssertEq(p.Event(513,10,10),0);
     AssertEq(p.Event(512,11,11),0);
@@ -48,7 +48,7 @@ fn separate_click_from_drag(){
 
 @Test
 fn switches_and_language() {
-    let c=cam.New();
+    const c=cam.New();
     c.Key("p"); c.Key("C"); c.Key("L");
     Assert(!c.post && !c.cloth && c.light==1);
     Assert(cam.Title("zh-Hant-HK").Contains("點擊水面"));

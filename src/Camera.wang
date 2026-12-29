@@ -2,8 +2,8 @@ import "../../BlackEngine/src/core/Bmath.wang" as bm;
 @Version("1")
 
 pub fn Title(language:string)->string {
-    let s=language.ToLower().Replace("_","-");
-    let name="AnimGirl   /   AK-74M    ·    ";
+    const s=language.ToLower().Replace("_","-");
+    const name="AnimGirl   /   AK-74M    ·    ";
     if (s=="zh" || s.StartsWith("zh-")) {
         if (s.Contains("hant") || s.Contains("-tw") || s.Contains("-hk") || s.Contains("-mo")) {
             return name+"海面    WASD 行走   點擊水面或角色   拖動旋轉   滾輪縮放   T 近距離   1 全身   2 特寫";
@@ -25,7 +25,7 @@ pub class Camera {
     }
 
     pub fn Key(raw:string) {
-        let key=raw.ToLower();
+        const key=raw.ToLower();
         if (key=="1") { self.radius=3.78; self.focus=0.875; self.pitch=0.055; self.yaw= -0.18; }
         if (key=="2") { self.radius=1.14; self.focus=1.525; self.pitch=0.045; self.yaw=0.20; }
         if (key=="p") { self.post=!self.post; }
@@ -40,20 +40,20 @@ pub class Camera {
     }
 
     pub fn Eye()->bm.Vec3 {
-        let r=self.radius*Math.Cos(self.pitch);
+        const r=self.radius*Math.Cos(self.pitch);
         return bm.V3(self.followX+r*Math.Sin(self.yaw),self.focus+self.radius*Math.Sin(self.pitch),self.followZ+r*Math.Cos(self.yaw));
     }
 
     pub fn Projection(width:int64,height:int64)->bm.Mat4 {
         Assert(width>0 && height>0);
-        let view=bm.Mat4LookAt(self.Eye(),bm.V3(self.followX,self.focus,self.followZ),bm.V3(0.0,1.0,0.0));
-        let far=Math.Max(25.0,self.radius*2.2);
+        const view=bm.Mat4LookAt(self.Eye(),bm.V3(self.followX,self.focus,self.followZ),bm.V3(0.0,1.0,0.0));
+        const far=Math.Max(25.0,self.radius*2.2);
         return bm.Mat4Mul(bm.Mat4Perspective(0.51,(width as float64)/(height as float64),0.045,far),view);
     }
 }
 
 pub fn New()->Camera {
-    let c=new Camera{yaw:0.0,pitch:0.0,radius:0.0,focus:0.0,followX:0.0,followZ:0.0,post:true,cloth:true,light:0,paused:false,lean:0.0,trace:true};
+    const c=new Camera{yaw:0.0,pitch:0.0,radius:0.0,focus:0.0,followX:0.0,followZ:0.0,post:true,cloth:true,light:0,paused:false,lean:0.0,trace:true};
     c.Key("1");
     return c;
 }

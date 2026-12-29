@@ -46,12 +46,12 @@ pub class Renderer {
     coords:ptr;draw:ptr;client:ptr;select:ptr;bind:ptr;
 
     pub fn Update(pool:water.Pool,alpha:float64){
-        let tick=(pool.tick as float64)+alpha-1.0;
+        const tick=(pool.tick as float64)+alpha-1.0;
         self.seconds=tick/60.0;
         var i:int32=0;
         while(i<8){
-            let r=pool.water.rings.Get(i);
-            let p=Ptr.Add(self.rings,(i as int64)*16);
+            const r=pool.water.rings.Get(i);
+            const p=Ptr.Add(self.rings,(i as int64)*16);
             Float(p,(r.x as float64)*0.000001);
             Float(Ptr.Add(p,4),(r.z as float64)*0.000001);
             Float(Ptr.Add(p,8),(tick-(r.born as float64))/60.0);
@@ -61,11 +61,11 @@ pub class Renderer {
         self.contacts=pool.WetCount();
         i=0;
         while(i<16 && self.contacts>0){
-            let b=pool.water.beads.Get(i);
-            let p=Ptr.Add(self.wet,(i as int64)*16);
-            let age=(tick-(b.born as float64))/60.0;
-            let dx=b.dx as float64;let dz=b.dz as float64;
-            let inv=1.0/Math.Max(1.0,Math.Sqrt(dx*dx+dz*dz));
+            const b=pool.water.beads.Get(i);
+            const p=Ptr.Add(self.wet,(i as int64)*16);
+            const age=(tick-(b.born as float64))/60.0;
+            const dx=b.dx as float64;const dz=b.dz as float64;
+            const inv=1.0/Math.Max(1.0,Math.Sqrt(dx*dx+dz*dz));
             var sign=1.0;
             if(b.target!=1){sign= -1.0;}
             Float(p,dx*inv);Float(Ptr.Add(p,4),sign*(b.y as float64)*0.000001);
@@ -77,20 +77,20 @@ pub class Renderer {
         if(pool.active==0){return;}
         i=0;
         while(i<pool.water.drops.Len()){
-            let d=pool.water.drops.Get(i);i+=1;
+            const d=pool.water.drops.Get(i);i+=1;
             if(!d.alive){continue;}
-            let blend=1.0-alpha;
-            let x=((d.x as float64)-blend*(d.vx as float64))*0.000001;
-            let z=((d.z as float64)-blend*(d.vz as float64))*0.000001;
-            let y=((d.y as float64)-blend*((d.vy as float64)+1363.0))*0.000001;
-            let r=(d.size as float64)*0.000001;
-            let stretch=(d.vy as float64)/41000.0;
+            const blend=1.0-alpha;
+            const x=((d.x as float64)-blend*(d.vx as float64))*0.000001;
+            const z=((d.z as float64)-blend*(d.vz as float64))*0.000001;
+            const y=((d.y as float64)-blend*((d.vy as float64)+1363.0))*0.000001;
+            const r=(d.size as float64)*0.000001;
+            const stretch=(d.vy as float64)/41000.0;
             var lean=(d.vx as float64)/28500.0;
             if(d.vy<0){lean= -lean;}
             Assert(self.batches.PushRange(1,7,self.count as int64,4,0,0,0));
             var j:int32=0;
             while(j<4){
-                let p=Ptr.Add(self.particles,(self.count as int64)*32);
+                const p=Ptr.Add(self.particles,(self.count as int64)*32);
                 var a= -1.0; var b= -1.0;
                 if(j==1 || j==2){a=1.0;}
                 if(j>1){b=1.0;}
@@ -114,7 +114,7 @@ pub class Renderer {
         Ptr.CallVoid(self.client,32888);Ptr.CallVoid(self.coords,4,5126,32,Ptr.Add(self.particles,16));
         var i:int32=0;
         while(i<self.batches.used){
-            let cmd=self.batches.draws.Get(i);
+            const cmd=self.batches.draws.Get(i);
             Ptr.CallVoid(self.draw,cmd.primitive,cmd.start,cmd.count);
             i+=1;
         }
@@ -129,7 +129,7 @@ pub class Renderer {
 }
 
 pub fn New()->Renderer{
-    let s=gui.mesh_shader(Vertex(),Fragment());
+    const s=gui.mesh_shader(Vertex(),Fragment());
     if(s.error!=""){Panic("Water spray "+s.error);}
     return new Renderer{batches:batches.New(256,0,0),program:s,blank:gui.blank(),rings:Ptr.Alloc(128),wet:Ptr.Alloc(256),
         particles:Ptr.Alloc(32768),seconds:0.0,contacts:0,count:0,

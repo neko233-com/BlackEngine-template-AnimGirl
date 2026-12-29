@@ -26,16 +26,16 @@ pub class Reflections {
 }
 
 pub fn Build(scene:model.Scene)->Reflections{
-    let r=new Reflections{bounds:List.New(),draw:List.New()};
+    const r=new Reflections{bounds:List.New(),draw:List.New()};
     var i:int32=0;
     while(i<scene.parts.Len()){
-        let p=scene.parts.Get(i);
-        let weights=scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry));
-        let b=plane.New();
-        let seen=Bytes.New(weights.joints.Len()/4);
+        const p=scene.parts.Get(i);
+        const weights=scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry));
+        const b=plane.New();
+        const seen=Bytes.New(weights.joints.Len()/4);
         var j:int32=0;
         while(j<p.points.Len()){
-            let q=p.points.Get(j);let v=j*3;
+            const q=p.points.Get(j);const v=j*3;
             j+=1;
             if(seen[q]!=0){continue;}
             seen[q]=1;

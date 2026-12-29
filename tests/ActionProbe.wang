@@ -7,12 +7,12 @@ import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
 @Version("1")
 
 fn main(){
-    let p=player.Load("build/art");
-    let m=p.scene.pose.matrices;
-    let saved:List<float64> = List.New();
+    const p=player.Load("build/art");
+    const m=p.scene.pose.matrices;
+    const saved:List<float64> = List.New();
     var n:int32=0;var error=0.0;
     while(n<240){
-        let t=((n as float64)+0.5)/120.0;
+        const t=((n as float64)+0.5)/120.0;
         p.useCache=false;p.Base(t);saved.Clear();
         var j:int32=0;
         while(j<m.Len()){saved.Push(m.Get(j));j+=1;}
@@ -25,7 +25,7 @@ fn main(){
     var k:int32=0;
     while(k<2){
         p.useCache=k==1;
-        let start=gui.micros();
+        const start=gui.micros();
         n=0;
         while(n<360){
             p.Sample((n as float64)/73.0,0.5);n+=1;
@@ -36,20 +36,20 @@ fn main(){
     var hand:int32= -1;var foot:int32= -1;
     var j:int32=0;
     while(j<p.scene.pose.names.Len()){
-        let name=p.scene.pose.names.Get(j);
+        const name=p.scene.pose.names.Get(j);
         if(name=="Bip01 L Hand"){hand=j*16;}
         if(name=="Bip01 R Foot"){foot=j*16;}
         j+=1;
     }
     Assert(hand>=0 && foot>=0);
-    let c=camera.New(); let w=cloth.New();
+    const c=camera.New(); const w=cloth.New();
     var maxDelta=0.0;
     var lastY=0.0; var y0=100.0;var y1= -100.0;
-    let v=pick.Point();
+    const v=pick.Point();
     var g:int32=0;
     while(!p.scene.parts.Get(g).material.Contains("gloves")){g+=1;}
-    let part=p.scene.parts.Get(g);
-    let skin=p.scene.pose.meshes.Get(rig.Geometry(p.scene.pose,part.geometry));
+    const part=p.scene.parts.Get(g);
+    const skin=p.scene.pose.meshes.Get(rig.Geometry(p.scene.pose,part.geometry));
     var tip:int32=0; var z= -1.0;
     j=0;
     p.Base(0.0);
@@ -67,16 +67,16 @@ fn main(){
         if(n==300){p.actions.Request("v");}
         if(n==412){p.actions.Request("x");}
         p.actions.Tick();
-        let t=(n as float64)/60.0;
+        const t=(n as float64)/60.0;
         p.Base(t);
-        let support=m.Get(foot+13);
+        const support=m.Get(foot+13);
         p.Sample(t,1.0);
         Assert(Math.Abs(support-m.Get(foot+13))<0.000001);
         v.Transform(part,skin,m,tip,w,1.0,false,0.0);
         if(n>0){maxDelta=Math.Max(maxDelta,Math.Abs(v.y-lastY));}
         lastY=v.y;y0=Math.Min(y0,v.y);y1=Math.Max(y1,v.y);
         if(n==0 || n==56 || n==110 || n==175 || n==370){
-            let lip=pick.Mouth(p.scene,c,w,1.0,0.0);
+            const lip=pick.Mouth(p.scene,c,w,1.0,0.0);
             Io.Println("tick={n} key="+p.actions.key+" fingertip={v.x},{v.y},{v.z} lip={lip.x},{lip.y},{lip.z}");
         }
         n+=1;

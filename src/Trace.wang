@@ -22,25 +22,25 @@ pub class Grid {
     pub fn Depth(i:int32)->float64 { return self.points.Get(i).depth; }
 
     fn Project(dx:float64,dy:float64,dz:float64){
-        let side=Math.Sqrt(dx*dx+dz*dz);
+        const side=Math.Sqrt(dx*dx+dz*dz);
         Assert(side>0.000001);
-        let ax=dz/side; let az= -dx/side;
-        let bx=dy*az; let by=side; let bz= -dy*ax;
-        let scale=(self.size as float64)/2.5;
+        const ax=dz/side; const az= -dx/side;
+        const bx=dy*az; const by=side; const bz= -dy*ax;
+        const scale=(self.size as float64)/2.5;
         var i:int32=0;
         while(i<self.bins.Len()){self.bins.Set(i,-1);i+=1;}
         i=0;
         while(i<self.points.Len()){
-            let p=self.points.Get(i);
+            const p=self.points.Get(i);
             p.u=(p.x*ax+p.z*az+1.25)*scale;
             p.v=(p.x*bx+p.y*by+p.z*bz+1.25)*scale;
             p.w=p.x*dx+p.y*dy+p.z*dz;
             p.cosine=p.nx*dx+p.ny*dy+p.nz*dz;
             p.depth=2.0;
-            let u=p.u as int32; let v=p.v as int32;
+            const u=p.u as int32; const v=p.v as int32;
             Assert(u>=0 && u<self.size && v>=0 && v<self.size);
             if(p.cosine>0.0){
-                let cell=v*self.size+u;
+                const cell=v*self.size+u;
                 p.next=self.bins.Get(cell);
                 self.bins.Set(cell,i);
             }
@@ -52,30 +52,30 @@ pub class Grid {
         self.Project(dx,dy,dz);
         var i:int32=0;
         while(i<self.points.Len()){
-            let a=self.points.Get(i); let b=self.points.Get(i+1); let c=self.points.Get(i+2);
+            const a=self.points.Get(i); const b=self.points.Get(i+1); const c=self.points.Get(i+2);
             i+=3;
-            let ux=b.u-a.u; let uy=b.v-a.v;
-            let vx=c.u-a.u; let vy=c.v-a.v;
-            let det=ux*vy-uy*vx;
+            const ux=b.u-a.u; const uy=b.v-a.v;
+            const vx=c.u-a.u; const vy=c.v-a.v;
+            const det=ux*vy-uy*vx;
             if(Math.Abs(det)<0.00000001){continue;}
-            let inv=1.0/det;
-            let left=Math.Min(a.u,Math.Min(b.u,c.u)) as int32;
-            let right=Math.Max(a.u,Math.Max(b.u,c.u)) as int32;
+            const inv=1.0/det;
+            const left=Math.Min(a.u,Math.Min(b.u,c.u)) as int32;
+            const right=Math.Max(a.u,Math.Max(b.u,c.u)) as int32;
             var row=Math.Min(a.v,Math.Min(b.v,c.v)) as int32;
-            let top=Math.Max(a.v,Math.Max(b.v,c.v)) as int32;
+            const top=Math.Max(a.v,Math.Max(b.v,c.v)) as int32;
             while(row<=top){
                 var col=left;
                 while(col<=right){
                     var k=self.bins.Get(row*self.size+col);
                     while(k>=0){
-                        let p=self.points.Get(k);
+                        const p=self.points.Get(k);
                         k=p.next;
-                        let x=p.u-a.u; let y=p.v-a.v;
-                        let s=(x*vy-y*vx)*inv;
+                        const x=p.u-a.u; const y=p.v-a.v;
+                        const s=(x*vy-y*vx)*inv;
                         if(s<0.0 || s>1.0){continue;}
-                        let t=(y*ux-x*uy)*inv;
+                        const t=(y*ux-x*uy)*inv;
                         if(t<0.0 || s+t>1.0){continue;}
-                        let depth=a.w+s*(b.w-a.w)+t*(c.w-a.w)-p.w;
+                        const depth=a.w+s*(b.w-a.w)+t*(c.w-a.w)-p.w;
                         if(depth>0.0025 && depth<p.depth){p.depth=depth;}
                     }
                     col+=1;
@@ -88,7 +88,7 @@ pub class Grid {
     fn Accumulate(key:bool){
         var i:int32=0;
         while(i<self.points.Len()){
-            let p=self.points.Get(i);
+            const p=self.points.Get(i);
             if(p.cosine>0.0){
                 if(key){
                     if(p.depth<1.8){p.key+=Math.Min(1.0,p.cosine*6.0);}
@@ -104,30 +104,30 @@ pub class Grid {
     pub fn Bake()->bytes {
         var n:int32=0;
         while(n<32){
-            let y=((n as float64)+0.5)/16.0-1.0;
-            let r=Math.Sqrt(1.0-y*y);
-            let phi=(n as float64)*2.39996322972865;
+            const y=((n as float64)+0.5)/16.0-1.0;
+            const r=Math.Sqrt(1.0-y*y);
+            const phi=(n as float64)*2.39996322972865;
             self.Cast(r*Math.Cos(phi),y,r*Math.Sin(phi));
             self.Accumulate(false);
             n+=1;
         }
         n=0;
         while(n<8){
-            let phi=(n as float64)*2.39996322972865;
-            let r=0.22*Math.Sqrt(((n as float64)+0.5)/8.0);
-            let x= -0.56+r*Math.Cos(phi);
-            let z=0.53+r*Math.Sin(phi);
-            let len=Math.Sqrt(x*x+0.74*0.74+z*z);
+            const phi=(n as float64)*2.39996322972865;
+            const r=0.22*Math.Sqrt(((n as float64)+0.5)/8.0);
+            const x= -0.56+r*Math.Cos(phi);
+            const z=0.53+r*Math.Sin(phi);
+            const len=Math.Sqrt(x*x+0.74*0.74+z*z);
             self.Cast(x/len,0.74/len,z/len);
             self.Accumulate(true);
             n+=1;
         }
-        let out=Bytes.New(self.points.Len()*2);
+        const out=Bytes.New(self.points.Len()*2);
         var i:int32=0;
         while(i<self.points.Len()){
-            let p=self.points.Get(i);
-            let ao=255.0*p.blocked/Math.Max(p.total,0.01);
-            let light=255.0*p.key/8.0;
+            const p=self.points.Get(i);
+            const ao=255.0*p.blocked/Math.Max(p.total,0.01);
+            const light=255.0*p.key/8.0;
             out[i*2]=ao as int32;
             out[i*2+1]=light as int32;
             i+=1;
@@ -138,7 +138,7 @@ pub class Grid {
 
 pub fn New(size:int32)->Grid {
     Assert(size>0 && size<=2048);
-    let g=new Grid{bins:List.New(),points:List.New(),size:size};
+    const g=new Grid{bins:List.New(),points:List.New(),size:size};
     var i:int32=0;
     while(i<size*size){g.bins.Push(-1);i+=1;}
     return g;

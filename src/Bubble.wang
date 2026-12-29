@@ -9,8 +9,8 @@ import "Dialogue.wang" as dialogue;
 @Version("1")
 
 fn Shader()->gui.MeshShader{
-    let vs="#version 120\n"+r#"void main(){gl_Position=gl_Vertex;}"#;
-    let fs="#version 120\n"+r#"
+    const vs="#version 120\n"+r#"void main(){gl_Position=gl_Vertex;}"#;
+    const fs="#version 120\n"+r#"
 uniform vec4 panel, view, hint, glyph;
 uniform sampler2D textMap;
 float pill(vec2 p,vec2 b,float r){
@@ -51,7 +51,7 @@ void main(){
     gl_FragColor=vec4(color,alpha*hint.w);
 }
 "#;
-    let s=gui.mesh_shader(vs,fs);
+    const s=gui.mesh_shader(vs,fs);
     if(s.error!=""){Panic(s.error);}
     return s;
 }
@@ -60,20 +60,20 @@ pub class Placement {x:float64;y:float64;side:float64;scale:float64;}
 
 // Anchor and bounds are logical coordinates, including the corner HUD.
 pub fn Place(w:int64,h:int64,label:int64,u:float64,v:float64,depth:float64)->Placement {
-    let width=w as float64;let height=h as float64;
-    let px=u*width;let py=v*height;
+    const width=w as float64;const height=h as float64;
+    const px=u*width;const py=v*height;
     var side=1.0;
     if(u<0.5){side= -1.0;}
-    let preferred=Math.Min(width/980.0,height/710.0)*(0.94+0.18/Math.Max(0.8,depth));
-    let extent=(label as float64)+62.0;
-    let scale=Math.Min(width*0.5/extent,Math.Min(1.62,Math.Max(0.95,preferred)));
-    let half=extent*0.5*scale;
-    let space=Math.Min(width*0.18,height*0.167/depth);
-    let x=Math.Max(half+14.0,Math.Min(width-half-14.0,px-side*(half+space+19.0*scale)));
-    let ui=hud.Scale(w,h);
+    const preferred=Math.Min(width/980.0,height/710.0)*(0.94+0.18/Math.Max(0.8,depth));
+    const extent=(label as float64)+62.0;
+    const scale=Math.Min(width*0.5/extent,Math.Min(1.62,Math.Max(0.95,preferred)));
+    const half=extent*0.5*scale;
+    const space=Math.Min(width*0.18,height*0.167/depth);
+    const x=Math.Max(half+14.0,Math.Min(width-half-14.0,px-side*(half+space+19.0*scale)));
+    const ui=hud.Scale(w,h);
     var bottom=174.0*ui;
     if(hud.Compact(w,h)){bottom=244.0*ui;}
-    let y=Math.Max(110.0*ui+46.0*scale,Math.Min(height-bottom-46.0*scale,py-18.0*scale));
+    const y=Math.Max(110.0*ui+46.0*scale,Math.Min(height-bottom-46.0*scale,py-18.0*scale));
     return new Placement{x:x,y:y,side:side,scale:scale};
 }
 
@@ -89,7 +89,7 @@ pub class Canvas {
         if(os.platform()=="macos"){
             if(self.row!=d.line || self.font!=v.host.font){
                 gui.release_texture(self.retina);
-                let id=hud.RetinaLabel(v,d.line,self.width);
+                const id=hud.RetinaLabel(v,d.line,self.width);
                 self.retina.image.id=id;
                 self.retina.image.owner=v.host.rc;
                 self.retina.image.w=self.width*2;self.retina.image.h=48;
@@ -102,7 +102,7 @@ pub class Canvas {
         gui.label(v,0,-48,self.width,d.line,0,0xffffff);
         var i:int32=0;
         while(i<v.labels.Len()){
-            let item=v.labels.Get(i);
+            const item=v.labels.Get(i);
             if(item.text==d.line && item.image.w==self.width){
                 self.index=i;
                 return;
@@ -121,10 +121,10 @@ pub class Canvas {
             tex=new gui.Texture{image:v.labels.Get(self.index).image,width:self.width,height:24};
             alphaGlyph=0.0;
         }
-        let point=Place(v.width,v.height,self.width,0.5+0.5*anchor.x/anchor.w,0.5-0.5*anchor.y/anchor.w,anchor.w);
+        const point=Place(v.width,v.height,self.width,0.5+0.5*anchor.x/anchor.w,0.5-0.5*anchor.y/anchor.w,anchor.w);
         var showProgress=0.0;
         if(d.active){showProgress=1.0;}
-        let alpha=Math.Min(1.0,0.34+(d.age as float64)/135.0);
+        const alpha=Math.Min(1.0,0.34+(d.age as float64)/135.0);
         Ptr.CallVoid(self.push,0x000fffff);
         Ptr.CallVoid(self.disable,2929);Ptr.CallVoid(self.disable,2884);
         Ptr.CallVoid(self.enable,3042);Ptr.CallVoid(self.blend,770,771);

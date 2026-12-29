@@ -4,13 +4,13 @@ import "Camera.wang" as camera;
 import "Dialogue.wang" as talk;
 @Version("1")
 
-let Idle:int32=0;
-let Preset:int32=1;
-let Story:int32=2;
-let Manual:int32=3;
+const Idle:int32=0;
+const Preset:int32=1;
+const Story:int32=2;
+const Manual:int32=3;
 
 fn Nearest(from:float64,to:float64)->float64 {
-    let cycle=2.0*Math.Pi();
+    const cycle=2.0*Math.Pi();
     return to+cycle*Math.Floor((from-to)/cycle+0.5);
 }
 
@@ -26,12 +26,12 @@ class Channel {
     fn Hold(value:float64){self.origin=value;self.initial=self.rate;}
     fn Sample(target:float64,elapsed:int64,span:int64)->float64 {
         if(elapsed>=span){self.rate=0.0;return target;}
-        let t=elapsed as float64;
-        let duration=span as float64;
-        let u=t/duration;
-        let q=Math.Max(0.0,1.0-t/134.0);
-        let delta=target-self.origin;
-        let speed=30.0*u*u*(1.0-u)*(1.0-u)/duration;
+        const t=elapsed as float64;
+        const duration=span as float64;
+        const u=t/duration;
+        const q=Math.Max(0.0,1.0-t/134.0);
+        const delta=target-self.origin;
+        const speed=30.0*u*u*(1.0-u)*(1.0-u)/duration;
         self.rate=delta*speed+self.initial*q*q*(4.0*q-3.0);
         return self.origin+delta*Ease(u)+self.initial*t*q*q*q;
     }
@@ -47,7 +47,7 @@ pub class Rig {
         self.yaw.Hold(self.c.yaw); self.pitch.Hold(self.c.pitch);
         self.focus.Hold(self.c.focus); self.radius.Hold(self.c.radius); self.lean.Hold(self.c.lean);
         self.elapsed=0;
-        let angle=Nearest(self.c.yaw,self.goal.yaw);
+        const angle=Nearest(self.c.yaw,self.goal.yaw);
         self.turns=angle-self.goal.yaw;
         self.goal.yaw=angle;
         self.duration=770;
@@ -80,7 +80,7 @@ pub class Rig {
     }
 
     fn Pose(yaw:float64,pitch:float64,focus:float64,radius:float64,lean:float64){
-        let at=self.elapsed;let end=self.duration;
+        const at=self.elapsed;const end=self.duration;
         self.c.yaw=self.yaw.Sample(yaw,at,end);
         self.c.pitch=Math.Max(-0.3,Math.Min(0.6,self.pitch.Sample(pitch,at,end)));
         self.c.radius=Math.Max(0.65,Math.Min(7.0,self.radius.Sample(radius,at,end)));
@@ -93,12 +93,12 @@ pub class Rig {
         if(ms<0 || self.mode==Idle){return;}
         if(self.mode==Story){
             if(d.active || d.state.finished){
-                let at=d.state.time_ms;
+                const at=d.state.time_ms;
                 self.elapsed=at;
                 // Last silent cue hands control back to the water view.
-                let remaining=d.state.duration_ms-at;
-                let a=Ease(Math.Min(1.0,(remaining as float64)/900.0));
-                let b=1.0-a;
+                const remaining=d.state.duration_ms-at;
+                const a=Ease(Math.Min(1.0,(remaining as float64)/900.0));
+                const b=1.0-a;
                 self.Pose(a*(d.yaw+self.turns)+b*self.goal.yaw,
                     a*0.055+b*self.goal.pitch,a*d.focus+b*self.goal.focus,
                     a*d.radius+b*self.goal.radius,a*d.lean);
@@ -120,7 +120,7 @@ pub class Rig {
 }
 
 pub fn New()->Rig {
-    let c=camera.New();
+    const c=camera.New();
     c.WaterView();
     return new Rig{c:c,goal:camera.New(),yaw:Axis(),pitch:Axis(),focus:Axis(),radius:Axis(),lean:Axis(),
         mode:Idle,duration:770,elapsed:0,turns:0.0};
