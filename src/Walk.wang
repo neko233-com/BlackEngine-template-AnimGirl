@@ -1,7 +1,7 @@
 // Fixed 60 Hz input. Authoritative positions and foot events are micrometres.
 // The two-bone solver below is pose presentation only.
-import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
-import "../../BlackEngine/src/core/Bmath.wang" as bm;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as FbxRigModule;
+import "../../BlackEngine/src/core/Bmath.wang" as Bmath;
 @Version("1")
 
 fn Ease(i:int64,n:int64)->int64 {
@@ -51,10 +51,10 @@ class Adjust {
     a:float64;b:float64;c:float64;d:float64;e:float64;f:float64;
     g:float64;h:float64;i:float64;x:float64;y:float64;z:float64;
 
-    fn Align(from:bm.Vec3,to:bm.Vec3,origin:bm.Vec3,target:bm.Vec3){
-        const u=bm.V3Norm(from); const v=bm.V3Norm(to);
-        const r=bm.V3Cross(u,v);
-        const t=1.0/(1.0+bm.V3Dot(u,v));
+    fn Align(from:Bmath.Vec3,to:Bmath.Vec3,origin:Bmath.Vec3,target:Bmath.Vec3){
+        const u=Bmath.V3Norm(from); const v=Bmath.V3Norm(to);
+        const r=Bmath.V3Cross(u,v);
+        const t=1.0/(1.0+Bmath.V3Dot(u,v));
         self.a=1.0-t*(r.y*r.y+r.z*r.z); self.b=t*r.x*r.y-r.z; self.c=t*r.x*r.z+r.y;
         self.d=t*r.x*r.y+r.z; self.e=1.0-t*(r.x*r.x+r.z*r.z); self.f=t*r.y*r.z-r.x;
         self.g=t*r.x*r.z-r.y; self.h=t*r.y*r.z+r.x; self.i=1.0-t*(r.x*r.x+r.y*r.y);
@@ -68,7 +68,7 @@ fn Identity()->Adjust {
     return new Adjust{a:1.0,b:0.0,c:0.0,d:0.0,e:1.0,f:0.0,g:0.0,h:0.0,i:1.0,x:0.0,y:0.0,z:0.0};
 }
 
-fn Slot(pose:rig.Rig,name:string)->int32 {
+fn Slot(pose:FbxRigModule.Rig,name:string)->int32 {
     var k:int32=0;
     while(k<pose.bones.Len()){
         if(pose.bones.Get(k).name==name){return k;}
@@ -78,46 +78,46 @@ fn Slot(pose:rig.Rig,name:string)->int32 {
     return -1;
 }
 
-fn Joint(pose:rig.Rig,index:int32)->bm.Vec3 {
+fn Joint(pose:FbxRigModule.Rig,index:int32)->Bmath.Vec3 {
     const m=pose.bones.Get(index).world.m;
-    return bm.V3(m.Get(12),m.Get(13),m.Get(14));
+    return Bmath.V3(m.Get(12),m.Get(13),m.Get(14));
 }
 
-fn Local(x:float64,y:float64,z:float64)->bm.Vec3 {
-    return bm.V3((0.9004471*x+0.4349655*z)/0.0094,y/0.0094,(0.9004471*z-0.4349655*x)/0.0094);
+fn Local(x:float64,y:float64,z:float64)->Bmath.Vec3 {
+    return Bmath.V3((0.9004471*x+0.4349655*z)/0.0094,y/0.0094,(0.9004471*z-0.4349655*x)/0.0094);
 }
 
 class Leg {
     hip:int32; knee:int32; ankle:int32; toe:int32;
     thigh:Adjust; calf:Adjust; foot:Adjust;
 
-    fn Bind(pose:rig.Rig,side:string){
+    fn Bind(pose:FbxRigModule.Rig,side:string){
         self.hip=Slot(pose,side+"Thigh");
         self.knee=Slot(pose,side+"Calf");
         self.ankle=Slot(pose,side+"Foot");
         self.toe=Slot(pose,side+"Toe0");
     }
 
-    fn Solve(pose:rig.Rig,offset:bm.Vec3,root:bm.Vec3,envelope:float64){
+    fn Solve(pose:FbxRigModule.Rig,offset:Bmath.Vec3,root:Bmath.Vec3,envelope:float64){
         const h=Joint(pose,self.hip); const k=Joint(pose,self.knee);
         const a=Joint(pose,self.ankle); const toe=Joint(pose,self.toe);
-        const thigh=bm.V3Sub(k,h); const shin=bm.V3Sub(a,k);
-        const hh=bm.V3Add(h,root);
-        const aa=bm.V3Add(a,offset);
-        const reach=bm.V3Sub(aa,hh);
-        const len=bm.V3Len(reach);
-        const axis=bm.V3Norm(reach);
-        const span=bm.V3Dot(thigh,thigh);
-        const along=(span-bm.V3Dot(shin,shin)+len*len)/(2.0*len);
+        const thigh=Bmath.V3Sub(k,h); const shin=Bmath.V3Sub(a,k);
+        const hh=Bmath.V3Add(h,root);
+        const aa=Bmath.V3Add(a,offset);
+        const reach=Bmath.V3Sub(aa,hh);
+        const len=Bmath.V3Len(reach);
+        const axis=Bmath.V3Norm(reach);
+        const span=Bmath.V3Dot(thigh,thigh);
+        const along=(span-Bmath.V3Dot(shin,shin)+len*len)/(2.0*len);
         const height=Math.Sqrt(Math.Max(0.0,span-along*along));
         // The two boots face different directions in the supplied stance.
         // Keep each knee bending towards its own toe, including side steps.
-        const toeDir=bm.V3Sub(toe,a);
-        const pole=bm.V3Norm(bm.V3Sub(toeDir,bm.V3Scale(axis,bm.V3Dot(toeDir,axis))));
-        const target=bm.V3Add(hh,bm.V3Add(bm.V3Scale(axis,along),bm.V3Scale(pole,height)));
-        const kk=bm.V3Lerp(k,target,envelope);
-        self.thigh.Align(thigh,bm.V3Sub(kk,hh),h,hh);
-        self.calf.Align(shin,bm.V3Sub(aa,kk),k,kk);
+        const toeDir=Bmath.V3Sub(toe,a);
+        const pole=Bmath.V3Norm(Bmath.V3Sub(toeDir,Bmath.V3Scale(axis,Bmath.V3Dot(toeDir,axis))));
+        const target=Bmath.V3Add(hh,Bmath.V3Add(Bmath.V3Scale(axis,along),Bmath.V3Scale(pole,height)));
+        const kk=Bmath.V3Lerp(k,target,envelope);
+        self.thigh.Align(thigh,Bmath.V3Sub(kk,hh),h,hh);
+        self.calf.Align(shin,Bmath.V3Sub(aa,kk),k,kk);
         // Preserve the boot orientation throughout the support phase.
         self.foot.x=offset.x; self.foot.y=offset.y; self.foot.z=offset.z;
     }
@@ -247,7 +247,7 @@ pub class Motion {
     pub fn X(alpha:float64)->float64 {return Mix(self.px,self.x,alpha);}
     pub fn Z(alpha:float64)->float64 {return Mix(self.pz,self.z,alpha);}
 
-    fn Bind(pose:rig.Rig){
+    fn Bind(pose:FbxRigModule.Rig){
         self.left.Bind(pose,"Bip01 L "); self.right.Bind(pose,"Bip01 R ");
         var i:int32=0;
         while(i<pose.slots.Len()){
@@ -264,7 +264,7 @@ pub class Motion {
         while(self.matrices.Len()<pose.matrices.Len()){ self.matrices.Push(0.0); }
     }
 
-    pub fn Apply(pose:rig.Rig,alpha:float64)->bool {
+    pub fn Apply(pose:FbxRigModule.Rig,alpha:float64)->bool {
         const wave=Mix(self.prior,self.wave,alpha);
         if(wave<=0.0){return false;}
         if(self.groups.Len()==0){self.Bind(pose);}

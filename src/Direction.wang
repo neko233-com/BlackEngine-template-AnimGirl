@@ -1,7 +1,7 @@
 // Camera motion is presentation time. It never consumes simulation ticks
 // and never owns follow coordinates, player settings or dialogue timing.
-import "Camera.wang" as camera;
-import "Dialogue.wang" as talk;
+import "Camera.wang" as CameraModule;
+import "Dialogue.wang" as Dialogue;
 @Version("1")
 
 const Idle:int32=0;
@@ -39,7 +39,7 @@ class Channel {
 fn Axis()->Channel{return new Channel{origin:0.0,initial:0.0,rate:0.0};}
 
 pub class Rig {
-    c:camera.Camera; goal:camera.Camera;
+    c:CameraModule.Camera; goal:CameraModule.Camera;
     yaw:Channel; pitch:Channel; focus:Channel; radius:Channel; lean:Channel;
     mode:int32; duration:int64; elapsed:int64; turns:float64;
 
@@ -89,7 +89,7 @@ pub class Rig {
     }
 
     // Call after Story.Advance(ms), including frames with no active line.
-    pub fn Advance(ms:int64,d:talk.Story){
+    pub fn Advance(ms:int64,d:Dialogue.Story){
         if(ms<0 || self.mode==Idle){return;}
         if(self.mode==Story){
             if(d.active || d.state.finished){
@@ -120,8 +120,8 @@ pub class Rig {
 }
 
 pub fn New()->Rig {
-    const c=camera.New();
+    const c=CameraModule.New();
     c.WaterView();
-    return new Rig{c:c,goal:camera.New(),yaw:Axis(),pitch:Axis(),focus:Axis(),radius:Axis(),lean:Axis(),
+    return new Rig{c:c,goal:CameraModule.New(),yaw:Axis(),pitch:Axis(),focus:Axis(),radius:Axis(),lean:Axis(),
         mode:Idle,duration:770,elapsed:0,turns:0.0};
 }

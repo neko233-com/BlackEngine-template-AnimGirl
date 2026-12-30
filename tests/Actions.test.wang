@@ -1,8 +1,8 @@
-import "../src/Actions.wang" as action;
+import "../src/Actions.wang" as Actions;
 @Version("1")
 @Test
 fn interruption_keeps_position_and_velocity(){
-    const a=action.New();
+    const a=Actions.New();
     Assert(a.Request("q"));
     var i:int32=0;
     while(i<18){a.Tick();i+=1;}
@@ -22,7 +22,7 @@ fn interruption_keeps_position_and_velocity(){
 }
 @Test
 fn automatic_actions_and_stop(){
-    const a=action.New();
+    const a=Actions.New();
     a.Request("z");
     var i:int32=0;
     while(i<152){a.Tick();i+=1;}

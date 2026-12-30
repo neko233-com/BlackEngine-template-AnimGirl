@@ -1,8 +1,8 @@
-import "../src/Dialogue.wang" as talk;
+import "../src/Dialogue.wang" as Dialogue;
 @Version("1")
 @Test
 fn cues_replay_pause_branch_and_return(){
-    const d=talk.New("zh-CN");
+    const d=Dialogue.New("zh-CN");
     d.Start();
     d.Advance(4500);
     Assert(d.active && d.lean>0.05 && d.radius<1.2 && d.line!="");
@@ -21,14 +21,14 @@ fn cues_replay_pause_branch_and_return(){
 }
 @Test
 fn region_locales_and_misses(){
-    const d=talk.New("zh-Hant-TW");
+    const d=Dialogue.New("zh-Hant-TW");
     d.Hit("hair",0.0);
     Assert(d.line.Contains("髮"));
     d.Hit("boots",0.64);
     Assert(d.line.Contains("靴") && d.offset==0.64);
     d.Advance(4100);
     AssertEq(d.line,"");
-    const e=talk.New("de");
+    const e=Dialogue.New("de");
     e.Hit("headset",0.0);
     Assert(e.line.Contains("hear"));
     e.Hit("",0.0);

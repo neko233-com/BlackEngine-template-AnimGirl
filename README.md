@@ -68,3 +68,8 @@ pwsh -NoProfile -File ./run.ps1 -Mode story -Language zh-CN -Quality 3
 | `-Mode verify`、`-Mode readback` | 两组单人验收及对应读回 |
 
 [单人验收](https://github.com/neko233-com/BlackEngine/blob/main/openspec/changes/anim-girl-solo-toon/evidence.md)和[独立性能实验](https://github.com/neko233-com/BlackEngine/blob/main/openspec/changes/desktop-crowd-frame-budget/evidence.md)分开记录。当前实机为 macOS Apple M4，Windows 和 Linux 未验证。
+
+
+## Wang 1.0.11 / BlackEngine 0.5.0 source qualification (linked headless scope)
+
+Eight linked non-GUI graphs (Actions, Camera, Dialogue, Direction, Lighting, Picking, Surface, Walk): official Linux x64 Wang 1.0.11 stock0 strict/list exact and all 23 original tests independently Source, WBC and native, zero unsupported. [Exact free qualification](https://github.com/neko233-com/BlackEngine/actions/runs/52801262411), artifact SHA256 `81cc64c5889793ce3756210a95bce5c2345b7a8a617f7e829c9944ad3ed6f064`. Only canonical import/qualified aliases changed, 38 compiler plans and two exact field-safe manual aliases; linked engine input immutable `f30206090a9e407b2b16c7db02550466114f3c53`. Existing independently qualified Cloth/Trace tests unchanged. This is an exact linked development-source qualification, **not** a portable all-Git package, complete root GUI, real device, rendering or physical performance claim. No root stable tag from this evidence.

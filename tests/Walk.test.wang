@@ -1,9 +1,9 @@
-import "../src/Walk.wang" as walk;
+import "../src/Walk.wang" as Walk;
 @Version("1")
 
 @Test
 fn footfalls_and_replay(){
-    const a=walk.New(); const b=walk.New();
+    const a=Walk.New(); const b=Walk.New();
     Assert(!a.Key("?") && !a.Tick() && a.X(1.0)==0.0);
     Assert(a.Key("d") && a.Key("W"));
     Assert(b.Key("d") && b.Key("W"));
@@ -27,7 +27,7 @@ fn footfalls_and_replay(){
 
 @Test
 fn queue_and_stage_limits(){
-    const m=walk.New();
+    const m=Walk.New();
     var i:int32=0;
     while(i<8){ Assert(m.Key("a")); i+=1; }
     Assert(!m.Key("s"));
@@ -41,7 +41,7 @@ fn queue_and_stage_limits(){
 }
 @Test
 fn chain_carries_velocity_and_phase(){
-    const m=walk.New();
+    const m=Walk.New();
     Assert(m.Key("d") && m.Key("d") && m.Key("d"));
     var prev:int64=0;
     var i:int64=0;
@@ -64,7 +64,7 @@ fn chain_carries_velocity_and_phase(){
 
 @Test
 fn fast_turn_and_cancel(){
-    const m=walk.New();
+    const m=Walk.New();
     Assert(!m.Queue("!",true));
     Assert(m.Queue("a",true) && m.Key("w") && m.Queue("s",true));
     var i:int64=0;
@@ -82,7 +82,7 @@ fn fast_turn_and_cancel(){
 
 @Test
 fn late_input_and_reverse(){
-    const m=walk.New();
+    const m=Walk.New();
     Assert(m.Key("d"));
     var i:int64=0;
     while(i<96){

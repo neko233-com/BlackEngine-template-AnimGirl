@@ -1,4 +1,4 @@
-import "../../BlackEngine/src/animation/Timeline.wang" as time;
+import "../../BlackEngine/src/animation/Timeline.wang" as TimelineModule;
 @Version("1")
 
 fn Text(lang:int32,cn:string,tw:string,en:string)->string {
@@ -30,22 +30,22 @@ fn Cue(lang:int32,id:int64,answer:string)->string {
     return "";
 }
 
-fn Track(name:string,a:int64,b:int64,c:int64,d:int64,e:int64,f:int64)->time.Track {
+fn Track(name:string,a:int64,b:int64,c:int64,d:int64,e:int64,f:int64)->TimelineModule.Track {
     const t:List<int64> = List.New(); const v:List<int64> = List.New();
     t.Push(0); t.Push(2450); t.Push(4700); t.Push(6950); t.Push(9600); t.Push(12800);
     v.Push(a); v.Push(b); v.Push(c); v.Push(d); v.Push(e); v.Push(f);
-    return time.TrackNew(name,t,v);
+    return TimelineModule.TrackNew(name,t,v);
 }
 
 pub class Story {
-    state:time.TimelineState; cues:time.EventTrack;
-    distance:time.Track; height:time.Track; turn:time.Track; tilt:time.Track;
+    state:TimelineModule.TimelineState; cues:TimelineModule.EventTrack;
+    distance:TimelineModule.Track; height:TimelineModule.Track; turn:TimelineModule.Track; tilt:TimelineModule.Track;
     active:bool; lang:int32; line:string; answer:string; offset:float64;
     ttl:int64; radius:float64; focus:float64; yaw:float64; lean:float64;
     age:int64; cue:int64;
 
     pub fn Start(){
-        time.TimelineRestart(self.state);
+        TimelineModule.TimelineRestart(self.state);
         self.active=true;self.ttl=0;self.offset=0.0;self.answer="";self.age=0;
         self.Advance(0);
     }
@@ -68,7 +68,7 @@ pub class Story {
             if(self.ttl<=0){self.line="";}
             return;
         }
-        time.TimelineAdvanceWithEvents(self.state,self.cues,ms);
+        TimelineModule.TimelineAdvanceWithEvents(self.state,self.cues,ms);
         const at=self.state.time_ms;
         const k=self.distance.keys;
         var i:int32=1;
@@ -77,11 +77,11 @@ pub class Story {
         const span=k.Get(i).time_ms-start;
         const u=(at-start)*10000/span;
         const sample=start+span*u*u*(30000-2*u)/1000000000000;
-        self.radius=time.FromFixed(time.TrackSample(self.distance,sample));
-        self.focus=time.FromFixed(time.TrackSample(self.height,sample));
-        self.yaw=time.FromFixed(time.TrackSample(self.turn,sample));
-        self.lean=time.FromFixed(time.TrackSample(self.tilt,sample));
-        const id=time.EventSample(self.cues,at);
+        self.radius=TimelineModule.FromFixed(TimelineModule.TrackSample(self.distance,sample));
+        self.focus=TimelineModule.FromFixed(TimelineModule.TrackSample(self.height,sample));
+        self.yaw=TimelineModule.FromFixed(TimelineModule.TrackSample(self.turn,sample));
+        self.lean=TimelineModule.FromFixed(TimelineModule.TrackSample(self.tilt,sample));
+        const id=TimelineModule.EventSample(self.cues,at);
         if(self.ttl<=0){
             const msg=Cue(self.lang,id,self.answer);
             if(self.line!=msg){self.age=0;}
@@ -102,9 +102,9 @@ pub fn New(language:string)->Story{
     const times:List<int64> = List.New(); const ids:List<int64> = List.New();
     times.Push(0);times.Push(3200);times.Push(5600);times.Push(8900);times.Push(11900);
     ids.Push(1);ids.Push(2);ids.Push(3);ids.Push(4);ids.Push(0);
-    const cues=time.EventTrackNew(times,ids);
+    const cues=TimelineModule.EventTrackNew(times,ids);
     Assert(cues.ok);
-    return new Story{state:time.TimelineStateNew(12800,false,1000),cues:cues,
+    return new Story{state:TimelineModule.TimelineStateNew(12800,false,1000),cues:cues,
         distance:Track("dolly",3780,1480,1060,1450,1160,3780),
         height:Track("look",875,1460,1515,1465,1510,875),
         turn:Track("orbit",-180,85,170,-170,60,-180),

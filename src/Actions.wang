@@ -1,7 +1,7 @@
 // Pose deltas in studio axes. The breathing take keeps running underneath.
 // Drive a damped channel per axis instead of restarting the outgoing clip.
-import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
-import "Walk.wang" as walk;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as FbxRig;
+import "Walk.wang" as Walk;
 @Version("1")
 
 class Turn {
@@ -42,7 +42,7 @@ fn Identity()->Turn{
     return new Turn{x:0.0,y:0.0,z:0.0,a:1.0,b:0.0,c:0.0,d:0.0,e:1.0,f:0.0,g:0.0,h:0.0,i:1.0};
 }
 
-fn Joint(r:rig.Rig,name:string)->int32 {
+fn Joint(r:FbxRig.Rig,name:string)->int32 {
     var i:int32=0;
     while(i<r.bones.Len()){
         if(r.bones.Get(i).name=="Bip01 "+name){return i;}
@@ -157,7 +157,7 @@ pub class Player {
     }
     pub fn Speed(i:int32)->int64{return self.velocity.Get(i);}
 
-    fn Bind(r:rig.Rig){
+    fn Bind(r:FbxRig.Rig){
         self.joints.Push(Joint(r,"L UpperArm"));self.joints.Push(Joint(r,"L Forearm"));
         self.joints.Push(Joint(r,"L Hand"));self.joints.Push(Joint(r,"Head"));
         self.joints.Push(Joint(r,"Spine1a"));self.joints.Push(Joint(r,"R UpperArm"));
@@ -178,13 +178,13 @@ pub class Player {
         while(self.matrices.Len()<r.matrices.Len()){self.matrices.Push(0.0);}
     }
 
-    fn Set(r:rig.Rig,id:int32,parent:int32,alpha:float64,swing:float64,sway:float64){
+    fn Set(r:FbxRig.Rig,id:int32,parent:int32,alpha:float64,swing:float64,sway:float64){
         const j=id*3;
         self.turns.Get(id).Set(r.bones.Get(self.joints.Get(id)).world.m,self.turns.Get(parent),
             self.Value(j,alpha)+swing,self.Value(j+1,alpha)+sway,self.Value(j+2,alpha));
     }
 
-    pub fn Apply(r:rig.Rig,g:walk.Motion,alpha:float64){
+    pub fn Apply(r:FbxRig.Rig,g:Walk.Motion,alpha:float64){
         if(self.groups.Len()==0){self.Bind(r);}
         const swing=g.Strength(alpha)*Math.Sin(g.Phase(alpha));
         const wrist=swing*15.0*self.Value(18,alpha);

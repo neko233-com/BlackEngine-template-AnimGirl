@@ -1,10 +1,10 @@
 // Click-only, two-sided ray tests against the same skinned triangles as Toon.
-import "Camera.wang" as camera;
-import "Cloth.wang" as cloth;
-import "Model.wang" as model;
-import "../../BlackEngine/packages/asset-library/src/FbxMesh.wang" as mesh;
-import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
-import "../../BlackEngine/src/core/Bmath.wang" as bm;
+import "Camera.wang" as CameraModule;
+import "Cloth.wang" as ClothModel;
+import "Model.wang" as Model;
+import "../../BlackEngine/packages/asset-library/src/FbxMesh.wang" as FbxMeshModule;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as FbxRigModule;
+import "../../BlackEngine/src/core/Bmath.wang" as BmathModule;
 @Version("1")
 
 pub class Hit {
@@ -38,7 +38,7 @@ pub class Vertex {
         self.z=y*s+self.z*c;
     }
 
-    pub fn Transform(p:mesh.Part,skin:rig.Mesh,m:List<float64>,corner:int32,w:cloth.World,alpha:float64,skirt:bool,offset:float64){
+    pub fn Transform(p:FbxMeshModule.Part,skin:FbxRigModule.Mesh,m:List<float64>,corner:int32,w:ClothModel.World,alpha:float64,skirt:bool,offset:float64){
         const base=p.points.Get(corner)*4;
         const a=p.positions.Get(corner*3);
         const b=p.positions.Get(corner*3+1);
@@ -66,9 +66,9 @@ pub class Vertex {
             const t=Math.Min(1.0,(1.065-self.y)/0.265);
             const right=(slot-floor)*t*t;
             const left=t*t-right;
-            self.x+=left*cloth.OffsetX(w,i,alpha)+right*cloth.OffsetX(w,j,alpha);
-            self.y+=left*cloth.OffsetY(w,i,alpha)+right*cloth.OffsetY(w,j,alpha);
-            self.z+=left*cloth.OffsetZ(w,i,alpha)+right*cloth.OffsetZ(w,j,alpha);
+            self.x+=left*ClothModel.OffsetX(w,i,alpha)+right*ClothModel.OffsetX(w,j,alpha);
+            self.y+=left*ClothModel.OffsetY(w,i,alpha)+right*ClothModel.OffsetY(w,j,alpha);
+            self.z+=left*ClothModel.OffsetZ(w,i,alpha)+right*ClothModel.OffsetZ(w,j,alpha);
         }
         self.x+=offset;
     }
@@ -78,17 +78,17 @@ pub fn Point()->Vertex { return new Vertex{x:0.0,y:0.0,z:0.0}; }
 
 // Select a consistent lip corner in mesh space. Transform only that one
 // point, so an animated speech bubble follows the current palette.
-pub fn Mouth(scene:model.Scene,c:camera.Camera,w:cloth.World,alpha:float64,offset:float64)->Vertex {
+pub fn Mouth(scene:Model.Scene,c:CameraModule.Camera,w:ClothModel.World,alpha:float64,offset:float64)->Vertex {
     return MouthXZ(scene,c,w,alpha,offset,0.0);
 }
 
-pub fn MouthXZ(scene:model.Scene,c:camera.Camera,w:cloth.World,alpha:float64,offset:float64,offsetZ:float64)->Vertex {
+pub fn MouthXZ(scene:Model.Scene,c:CameraModule.Camera,w:ClothModel.World,alpha:float64,offset:float64,offsetZ:float64)->Vertex {
     const v=Point();
     var i:int32=0;
     while(i<scene.parts.Len()){
         const p=scene.parts.Get(i);
         if(p.material.StartsWith("Face001_FB_Mouth") && p.points.Len()>0){
-            const skin=scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry));
+            const skin=scene.pose.meshes.Get(FbxRigModule.Geometry(scene.pose,p.geometry));
             var best:int32=0;
             var j:int32=1;
             while(j<p.points.Len()){
@@ -124,7 +124,7 @@ class Bounds {
     boxes:List<Box>;
     id:int64;
 
-    fn Build(p:mesh.Part,skin:rig.Mesh){
+    fn Build(p:FbxMeshModule.Part,skin:FbxRigModule.Mesh){
         const slots:Map<int32,int32> = Map.New();
         const seen:List<bool> = List.New();
         var j:int32=0;
@@ -150,7 +150,7 @@ class Bounds {
 
     // A separating plane through the pixel ray excludes a whole draw.
     // The two normals are rotated to face model space once per click.
-    fn Touches(m:List<float64>,n:bm.Vec3,constant:float64)->bool {
+    fn Touches(m:List<float64>,n:BmathModule.Vec3,constant:float64)->bool {
         var positive=false; var negative=false;
         var j:int32=0;
         while(j<self.boxes.Len()){
@@ -171,11 +171,11 @@ class Bounds {
     }
 }
 
-fn Local(n:bm.Vec3)->bm.Vec3 {
-    return bm.V3(0.0094*(0.9004471*n.x+0.4349655*n.z),0.0094*n.y,0.0094*(0.9004471*n.z-0.4349655*n.x));
+fn Local(n:BmathModule.Vec3)->BmathModule.Vec3 {
+    return BmathModule.V3(0.0094*(0.9004471*n.x+0.4349655*n.z),0.0094*n.y,0.0094*(0.9004471*n.z-0.4349655*n.x));
 }
 
-fn Bias(local:bm.Vec3)->float64 {
+fn Bias(local:BmathModule.Vec3)->float64 {
     return 6.23*local.x+2.129717755*local.y-6.49*local.z;
 }
 
@@ -183,13 +183,13 @@ pub class Picker {
     bounds:List<Bounds>; useBounds:bool;
 
     // Call once after loading a new rig. Motion never invalidates this index.
-    pub fn Prepare(scene:model.Scene){
+    pub fn Prepare(scene:Model.Scene){
         self.bounds.Clear();
         var i:int32=0;
         while(i<scene.parts.Len()){
             const p=scene.parts.Get(i);
             const bound=new Bounds{id:p.geometry,boxes:List.New()};
-            bound.Build(p,scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry)));
+            bound.Build(p,scene.pose.meshes.Get(FbxRigModule.Geometry(scene.pose,p.geometry)));
             self.bounds.Push(bound);
             i+=1;
         }
@@ -199,12 +199,12 @@ pub class Picker {
     // seams share a position. Reuse the scratch across clicks and characters.
     stamps:List<int64>; positions:List<float64>; version:int64; point:Vertex;
 
-    pub fn Cast(scene:model.Scene,c:camera.Camera,w:cloth.World,alpha:float64,
+    pub fn Cast(scene:Model.Scene,c:CameraModule.Camera,w:ClothModel.World,alpha:float64,
         width:int64,height:int64,mx:int64,my:int64,offset:float64)->Hit {
         return self.CastXZ(scene,c,w,alpha,width,height,mx,my,offset,0.0);
     }
 
-    pub fn CastXZ(scene:model.Scene,c:camera.Camera,w:cloth.World,alpha:float64,
+    pub fn CastXZ(scene:Model.Scene,c:CameraModule.Camera,w:ClothModel.World,alpha:float64,
         width:int64,height:int64,mx:int64,my:int64,offset:float64,offsetZ:float64)->Hit {
         const hit=new Hit{zone:"",x:0.0,y:0.0,z:0.0,distance:0.0,part:-1,triangle:-1};
         if(mx<0 || my<0 || mx>=width || my>=height){ return hit; }
@@ -215,22 +215,22 @@ pub class Picker {
         const sy=1.0-2.0*((my as float64)+0.5)/(height as float64);
         // The pixel ray is the intersection of two planes in world space:
         // clip.x - sx*clip.w = 0 and clip.y - sy*clip.w = 0.
-        const a=bm.V3(m.Get(0)-sx*m.Get(3),m.Get(4)-sx*m.Get(7),m.Get(8)-sx*m.Get(11));
-        const b=bm.V3(m.Get(1)-sy*m.Get(3),m.Get(5)-sy*m.Get(7),m.Get(9)-sy*m.Get(11));
-        const dir=bm.V3Norm(bm.V3Cross(b,a));
+        const a=BmathModule.V3(m.Get(0)-sx*m.Get(3),m.Get(4)-sx*m.Get(7),m.Get(8)-sx*m.Get(11));
+        const b=BmathModule.V3(m.Get(1)-sy*m.Get(3),m.Get(5)-sy*m.Get(7),m.Get(9)-sy*m.Get(11));
+        const dir=BmathModule.V3Norm(BmathModule.V3Cross(b,a));
         const dx=dir.x; const dy=dir.y; const dz=dir.z;
         const zRate=m.Get(2)*dx+m.Get(6)*dy+m.Get(10)*dz;
         const zBase=m.Get(2)*eye.x+m.Get(6)*eye.y+m.Get(10)*eye.z+m.Get(14);
         const wRate=m.Get(3)*dx+m.Get(7)*dy+m.Get(11)*dz;
         if(self.bounds.Len()!=scene.parts.Len()){ self.Prepare(scene); }
         const planeX=Local(a); const planeY=Local(b);
-        const biasX=Bias(planeX)+a.x*offset+a.z*offsetZ-bm.V3Dot(a,eye);
-        const biasY=Bias(planeY)+b.x*offset+b.z*offsetZ-bm.V3Dot(b,eye);
+        const biasX=Bias(planeX)+a.x*offset+a.z*offsetZ-BmathModule.V3Dot(a,eye);
+        const biasY=Bias(planeY)+b.x*offset+b.z*offsetZ-BmathModule.V3Dot(b,eye);
         const pos=self.positions;
         var part:int32=0;
         while(part<scene.parts.Len()){
             const p=scene.parts.Get(part);
-            const skin=scene.pose.meshes.Get(rig.Geometry(scene.pose,p.geometry));
+            const skin=scene.pose.meshes.Get(FbxRigModule.Geometry(scene.pose,p.geometry));
             const skirt=c.cloth && p.material.Contains("_skrt");
             const bound=self.bounds.Get(part);
             // Nonlinear deformations can move points outside the joint

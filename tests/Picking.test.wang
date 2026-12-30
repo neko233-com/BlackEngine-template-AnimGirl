@@ -1,22 +1,22 @@
-import "../src/Picking.wang" as picking;
-import "../src/Model.wang" as model;
-import "../src/Camera.wang" as cam;
-import "../src/Cloth.wang" as cloth;
-import "../../BlackEngine/packages/asset-library/src/FbxMesh.wang" as mesh;
-import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+import "../src/Picking.wang" as Picking;
+import "../src/Model.wang" as ModelModule;
+import "../src/Camera.wang" as CameraApi;
+import "../src/Cloth.wang" as Cloth;
+import "../../BlackEngine/packages/asset-library/src/FbxMesh.wang" as FbxMeshApi;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as FbxRigApi;
 @Version("1")
 
-fn Scene()->model.Scene {
-    const r=rig.Procedural();
+fn Scene()->ModelModule.Scene {
+    const r=FbxRigApi.Procedural();
     Assert(r.Joint("base",-1,-6.23,-2.129717755,6.49));
-    const s=new model.Scene{parts:List.New(),triangles:2,pose:r};
+    const s=new ModelModule.Scene{parts:List.New(),triangles:2,pose:r};
     var part:int32=0;
     while(part<2){
         const id=part as int64;
-        const sk=new rig.Mesh{geometry:id,joints:List.New(),weights:List.New()};
+        const sk=new FbxRigApi.Mesh{geometry:id,joints:List.New(),weights:List.New()};
         var name="Hair_F";
         if(part==1){ name="Face001_FB_Skin"; }
-        const p=new mesh.Part{geometry:id,material:name,texture:"",points:List.New(),positions:List.New(),normals:List.New(),uv:List.New()};
+        const p=new FbxMeshApi.Part{geometry:id,material:name,texture:"",points:List.New(),positions:List.New(),normals:List.New(),uv:List.New()};
         var j:int32=0;
         while(j<3){
             var x=0.0; var y=0.2;
@@ -40,10 +40,10 @@ fn Scene()->model.Scene {
 @Test
 fn nearest_and_miss(){
     const s=Scene();
-    const c=cam.New();
+    const c=CameraApi.New();
     c.focus=0.0; c.yaw=0.0; c.pitch=0.0; c.radius=2.0;
-    const w=cloth.New();
-    const q=picking.New();
+    const w=Cloth.New();
+    const q=Picking.New();
     const hit=q.Cast(s,c,w,1.0,101,101,50,50,0.0);
     Assert(hit.zone=="face" && hit.part==1 && hit.triangle==0);
     Assert(Math.Abs(hit.z-0.2)<0.00001 && Math.Abs(hit.distance-1.8)<0.00001);
@@ -56,7 +56,7 @@ fn nearest_and_miss(){
 
 @Test
 fn lean_anchor(){
-    const p=picking.Point();
+    const p=Picking.Point();
     p.x=0.7; p.y=1.56; p.z=0.0;
     p.Lean(0.18);
     Assert(Math.Abs(p.y-(1.06+0.5*Math.Cos(0.18)))<0.000001);

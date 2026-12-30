@@ -1,5 +1,5 @@
 // Coordinates are the original Face001 mesh axes. Y is positive downward.
-import "../../BlackEngine/src/core/Bmath.wang" as bm;
+import "../../BlackEngine/src/core/Bmath.wang" as Bmath;
 @Version("1")
 
 pub fn Edge(x:float64)->float64{
@@ -7,7 +7,7 @@ pub fn Edge(x:float64)->float64{
 }
 
 pub class Sun {
-    key:bm.Vec3;right:bm.Vec3;up:bm.Vec3;
+    key:Bmath.Vec3;right:Bmath.Vec3;up:Bmath.Vec3;
     pub fn Update(preset:int32,angle:float64){
         var x= -0.67;var y=0.66;var z=0.54;
         if(preset==1){x=0.88;y=0.44;z=0.40;}
@@ -21,5 +21,5 @@ pub class Sun {
 }
 
 pub fn New()->Sun{
-    return new Sun{key:bm.V3(0.0,0.0,1.0),right:bm.V3(1.0,0.0,0.0),up:bm.V3(0.0,1.0,0.0)};
+    return new Sun{key:Bmath.V3(0.0,0.0,1.0),right:Bmath.V3(1.0,0.0,0.0),up:Bmath.V3(0.0,1.0,0.0)};
 }

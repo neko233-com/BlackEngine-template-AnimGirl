@@ -1,18 +1,18 @@
-import "../src/Surface.wang" as water;
-import "../src/Camera.wang" as camera;
+import "../src/Surface.wang" as SurfaceModel;
+import "../src/Camera.wang" as CameraApi;
 @Version("1")
 
 @Test
 fn plane_hit_and_background_miss(){
-    const c=camera.New();
-    const p=water.Plane(c,1920,1080,960,1010);
+    const c=CameraApi.New();
+    const p=SurfaceModel.Plane(c,1920,1080,960,1010);
     Assert(p.ok && Math.Abs(p.x)<0.2 && Math.Abs(p.z)<0.4);
-    Assert(!water.Plane(c,1920,1080,960,10).ok);
+    Assert(!SurfaceModel.Plane(c,1920,1080,960,10).ok);
 }
 
 @Test
 fn splash_replay_and_evaporation(){
-    const a=water.NewSized(12,320000);const b=water.NewSized(12,320000);
+    const a=SurfaceModel.NewSized(12,320000);const b=SurfaceModel.NewSized(12,320000);
     a.Splash(380000,340000,true);b.Splash(380000,340000,true);
     Assert(a.active>32 && a.water.rings.Get(0).x==380000);
     var t:int32=0;

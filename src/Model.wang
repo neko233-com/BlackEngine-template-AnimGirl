@@ -1,21 +1,21 @@
 // Project-specific AK-74M rig adapter. Inputs stay under the local art stage.
-import "../../BlackEngine/packages/asset-library/src/Fbx.wang" as fbx;
-import "../../BlackEngine/packages/asset-library/src/FbxCache.wang" as cache;
-import "../../BlackEngine/packages/asset-library/src/FbxMesh.wang" as mesh;
-import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as rig;
+import "../../BlackEngine/packages/asset-library/src/Fbx.wang" as FbxModule;
+import "../../BlackEngine/packages/asset-library/src/FbxCache.wang" as FbxCache;
+import "../../BlackEngine/packages/asset-library/src/FbxMesh.wang" as FbxMesh;
+import "../../BlackEngine/packages/asset-library/src/FbxRig.wang" as FbxRig;
 @Version("1")
 
 pub class Scene {
-    parts:List<mesh.Part>;
+    parts:List<FbxMesh.Part>;
     triangles:int32;
-    pose:rig.Rig;
+    pose:FbxRig.Rig;
 
     // Convert centimetres to the studio's 1.75 m scale, pivot at the waist in
     // XZ and align the eyes towards +Z. Normals use the cofactor matrix of the
     // blended linear transform because the source has nonuniform mesh scales.
     fn Bake(index:int32) {
         const part=self.parts.Get(index);
-        const skin=self.pose.meshes.Get(rig.Geometry(self.pose,part.geometry));
+        const skin=self.pose.meshes.Get(FbxRig.Geometry(self.pose,part.geometry));
         const m=self.pose.matrices;
         const c=Math.Cos(0.45); const s=Math.Sin(0.45);
         var j:int32=0;
@@ -60,9 +60,9 @@ pub class Scene {
 
 // FbxRig accepts one motion layer. Preserve all model, mesh and skin links,
 // but only let the standing take drive model translation, rotation and scale.
-fn PoseLinks(doc:fbx.Document)->List<int32> {
-    const objects=doc.nodes.Get(fbx.Child(doc,0,"Objects")).children;
-    const edges=doc.nodes.Get(fbx.Child(doc,0,"Connections"));
+fn PoseLinks(doc:FbxModule.Document)->List<int32> {
+    const objects=doc.nodes.Get(FbxModule.Child(doc,0,"Objects")).children;
+    const edges=doc.nodes.Get(FbxModule.Child(doc,0,"Connections"));
     const nodes:Map<int64,int32> = Map.New();
     var layer:int64=0;
     var i:int32=0;
@@ -93,7 +93,7 @@ fn PoseLinks(doc:fbx.Document)->List<int32> {
     return keep;
 }
 
-fn Texture(p:mesh.Part)->string {
+fn Texture(p:FbxMesh.Part)->string {
     const mat=p.material;
     // Some Blender materials use node graphs without a direct diffuse link.
     if(mat=="Face001_FB_Skin.001") { return "Face001_FB_Skin_basecolor.png"; }
@@ -109,10 +109,10 @@ pub fn LoadRig(root:string)->Scene {
     return Assemble(root,"build/anim-girl.fbxcache",-1);
 }
 
-fn ReadDocument(root:string,slot:string,expectedHit:int32)->fbx.Document {
+fn ReadDocument(root:string,slot:string,expectedHit:int32)->FbxModule.Document {
     const data=Sys.FsReadByteBuf(root+"/FBX/ofFISHul.fbx");
-    if (slot=="") { return fbx.Read(data); }
-    const result=cache.Load(data,slot);
+    if (slot=="") { return FbxModule.Read(data); }
+    const result=FbxCache.Load(data,slot);
     if (expectedHit>=0) { Assert(result.hit==(expectedHit==1)); }
     return result.doc;
 }
@@ -121,28 +121,28 @@ fn ReadDocument(root:string,slot:string,expectedHit:int32)->fbx.Document {
 pub fn Assemble(root:string,slot:string,expectedHit:int32)->Scene {
     const doc=ReadDocument(root,slot,expectedHit);
     if(!doc.ok){ Panic("AK-74M FBX "+doc.error); }
-    const objects=fbx.Child(doc,0,"Objects");
-    const links=fbx.Child(doc,0,"Connections");
+    const objects=FbxModule.Child(doc,0,"Objects");
+    const links=FbxModule.Child(doc,0,"Connections");
     if(objects<0 || links<0){ Panic("Missing AK-74M objects or links"); }
     const selected=PoseLinks(doc);
     doc.nodes.Get(links).children=selected;
-    const pose=rig.Read(doc,doc);
+    const pose=FbxRig.Read(doc,doc);
     if(!pose.ok){ Panic("AK-74M skin "+pose.error); }
-    rig.Sample(pose,0.0);
-    const source=mesh.Read(doc);
+    FbxRig.Sample(pose,0.0);
+    const source=FbxMesh.Read(doc);
     if(!source.ok){ Panic(source.error); }
     const out=new Scene{parts:List.New(),triangles:0,pose:pose};
     var i:int32=0;
     // Eye decals use premultiplied blending with depth writes off.
     // Submit the sclera before either iris and both glints last.
-    const eyes:List<mesh.Part> = List.New();
-    const glints:List<mesh.Part> = List.New();
+    const eyes:List<FbxMesh.Part> = List.New();
+    const glints:List<FbxMesh.Part> = List.New();
     while(i<source.parts.Len()){
         const p=source.parts.Get(i);
         i+=1;
         // The source has duplicate inverted hulls. The studio draws its own outline.
         if(p.material.StartsWith("CM3D2_Outline") || p.material.StartsWith("HIDDEN_SLOT")){ continue; }
-        const id=rig.Geometry(pose,p.geometry);
+        const id=FbxRig.Geometry(pose,p.geometry);
         if(id<0){ Panic("Missing skin "+p.material); }
         p.texture=root+"/FBX/ofFISHul.fbm/"+Texture(p);
         if(p.material=="Face001_FB_EyeL.001" || p.material=="Face001_FB_EyeR.001"){ eyes.Push(p); }

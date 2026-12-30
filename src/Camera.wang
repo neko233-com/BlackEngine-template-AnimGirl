@@ -1,4 +1,4 @@
-import "../../BlackEngine/src/core/Bmath.wang" as bm;
+import "../../BlackEngine/src/core/Bmath.wang" as Bmath;
 @Version("1")
 
 pub fn Title(language:string)->string {
@@ -39,16 +39,16 @@ pub class Camera {
         self.radius=4.18;self.pitch=0.121;self.focus=0.807;self.yaw= -0.18;
     }
 
-    pub fn Eye()->bm.Vec3 {
+    pub fn Eye()->Bmath.Vec3 {
         const r=self.radius*Math.Cos(self.pitch);
-        return bm.V3(self.followX+r*Math.Sin(self.yaw),self.focus+self.radius*Math.Sin(self.pitch),self.followZ+r*Math.Cos(self.yaw));
+        return Bmath.V3(self.followX+r*Math.Sin(self.yaw),self.focus+self.radius*Math.Sin(self.pitch),self.followZ+r*Math.Cos(self.yaw));
     }
 
-    pub fn Projection(width:int64,height:int64)->bm.Mat4 {
+    pub fn Projection(width:int64,height:int64)->Bmath.Mat4 {
         Assert(width>0 && height>0);
-        const view=bm.Mat4LookAt(self.Eye(),bm.V3(self.followX,self.focus,self.followZ),bm.V3(0.0,1.0,0.0));
+        const view=Bmath.Mat4LookAt(self.Eye(),Bmath.V3(self.followX,self.focus,self.followZ),Bmath.V3(0.0,1.0,0.0));
         const far=Math.Max(25.0,self.radius*2.2);
-        return bm.Mat4Mul(bm.Mat4Perspective(0.51,(width as float64)/(height as float64),0.045,far),view);
+        return Bmath.Mat4Mul(Bmath.Mat4Perspective(0.51,(width as float64)/(height as float64),0.045,far),view);
     }
 }
 
