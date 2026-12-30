@@ -1,41 +1,41 @@
-import "../src/Cloth.wang" as cloth;
+import "../src/Cloth.wang" as Cloth;
 @Version("1")
 
 @Test
 fn ReplayAndInterpolation() {
-    const a = cloth.New();
-    const b = cloth.New();
-    AssertEq(cloth.OffsetX(a, 0, 1.0), 0.0);
-    cloth.Step(a, 0);
-    AssertEq(cloth.Hash(a), cloth.Hash(b));
-    cloth.Step(a, 8);
-    cloth.Step(b, 7);
-    const x = cloth.OffsetX(b, 4, 1.0);
-    const y = cloth.OffsetY(b, 4, 1.0);
-    const z = cloth.OffsetZ(b, 4, 1.0);
-    cloth.Step(b, 1);
+    const a = Cloth.New();
+    const b = Cloth.New();
+    AssertEq(Cloth.OffsetX(a, 0, 1.0), 0.0);
+    Cloth.Step(a, 0);
+    AssertEq(Cloth.Hash(a), Cloth.Hash(b));
+    Cloth.Step(a, 8);
+    Cloth.Step(b, 7);
+    const x = Cloth.OffsetX(b, 4, 1.0);
+    const y = Cloth.OffsetY(b, 4, 1.0);
+    const z = Cloth.OffsetZ(b, 4, 1.0);
+    Cloth.Step(b, 1);
     AssertEq(a.tick, 8);
-    AssertEq(cloth.Hash(a), cloth.Hash(b));
-    AssertEq(cloth.OffsetX(a, 4, 0.0), x);
-    AssertEq(cloth.OffsetY(a, 4, 0.0), y);
-    AssertEq(cloth.OffsetZ(a, 4, 0.0), z);
-    const mid = cloth.OffsetX(a, 4, 0.5);
-    Assert(Math.Abs(mid*2.0-x-cloth.OffsetX(a, 4, 1.0)) < 0.000001);
+    AssertEq(Cloth.Hash(a), Cloth.Hash(b));
+    AssertEq(Cloth.OffsetX(a, 4, 0.0), x);
+    AssertEq(Cloth.OffsetY(a, 4, 0.0), y);
+    AssertEq(Cloth.OffsetZ(a, 4, 0.0), z);
+    const mid = Cloth.OffsetX(a, 4, 0.5);
+    Assert(Math.Abs(mid*2.0-x-Cloth.OffsetX(a, 4, 1.0)) < 0.000001);
     Assert(Math.Abs(x)+Math.Abs(y)+Math.Abs(z) > 0.001);
 }
 
 @Test
 fn ThighPenetrationAndStretch() {
-    const w = cloth.New();
+    const w = Cloth.New();
     const p = w.hem.Get(0);
     p.x = 86000;
     p.z = 0;
     p.oldX = p.x;
     p.oldZ = p.z;
-    Assert(!cloth.ClearOfLegs(w));
-    cloth.Step(w, 1);
-    Assert(cloth.ClearOfLegs(w));
-    cloth.Step(w, 18);
-    Assert(cloth.ClearOfLegs(w));
-    Assert(cloth.WithinStrain(w, 70));
+    Assert(!Cloth.ClearOfLegs(w));
+    Cloth.Step(w, 1);
+    Assert(Cloth.ClearOfLegs(w));
+    Cloth.Step(w, 18);
+    Assert(Cloth.ClearOfLegs(w));
+    Assert(Cloth.WithinStrain(w, 70));
 }
